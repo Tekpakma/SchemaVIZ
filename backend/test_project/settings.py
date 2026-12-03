@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -212,7 +213,9 @@ _OIDC_RSA_PRIVATE_KEY = _rsa_key.private_bytes(
 
 OAUTH2_PROVIDER = {
     "OIDC_ENABLED": True,
-    "OIDC_ISS_ENDPOINT": "http://localhost:8000/django/oauth",
+    "OIDC_ISS_ENDPOINT": os.environ.get(
+        "OIDC_ISS_ENDPOINT", "http://localhost:8000/django/oauth"
+    ),
     "OIDC_RSA_PRIVATE_KEY": _OIDC_RSA_PRIVATE_KEY,
     "OIDC_USERINFO_INCLUDE_CLAIMS_FOR_SCOPES": True,
     "SCOPES": {
