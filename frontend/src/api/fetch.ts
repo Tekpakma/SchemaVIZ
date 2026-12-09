@@ -1,5 +1,11 @@
 import { parse as parseCookie } from 'cookie-es'
 
+import {
+  clearEmbedAccessToken,
+  getEmbedAccessToken,
+  getEmbedSource,
+  requestEmbedAuthRefresh,
+} from './embedAuth'
 import { isReadOnlyRequestAllowed } from './readOnly'
 import { redirectToLogin } from './sourceAuth'
 
@@ -45,6 +51,18 @@ function getBrowserCsrfToken() {
 function createRequestHeaders(options: RequestInit) {
   const headers = new Headers(options.headers)
 
+  if (typeof window !== 'undefined') {
+    const embedToken = getEmbedAccessToken()
+    if (embedToken && !headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${embedToken}`)
+    }
+
+    const embedSource = getEmbedSource()
+    if (embedSource && !headers.has('X-SchemaViz-Source')) {
+      headers.set('X-SchemaViz-Source', embedSource)
+    }
+  }
+
   if (isUnsafeMethod(options.method) && !headers.has('X-CSRFToken')) {
     const csrfToken = getBrowserCsrfToken()
     if (csrfToken) headers.set('X-CSRFToken', csrfToken)
@@ -85,6 +103,10 @@ export async function schemaVizFetch<T>(
   })
 
   if (response.status === 401 && typeof window !== 'undefined') {
+    if (getEmbedAccessToken()) {
+      clearEmbedAccessToken()
+      requestEmbedAuthRefresh()
+    }
     redirectToLogin()
   }
 

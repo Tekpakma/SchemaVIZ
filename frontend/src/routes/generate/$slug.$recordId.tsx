@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { DownloadIcon, ExternalLinkIcon, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { ensureEmbedAuthReady } from '@/api/embedAuth'
 import { isFramedContext } from '@/api/sourceAuth'
 import { Button } from '@/components/ui/button'
 import { FilterImpactNotice } from '@/features/builder/FilterImpactNotice'
@@ -22,18 +23,32 @@ const BuilderPreview = lazy(async () => {
 
 const searchSchema = z.object({
   embed: z.coerce.number().optional().default(0),
+  interactive: z.coerce.number().optional().default(0),
+  source: z.string().trim().min(1).optional(),
 })
 
 export const Route = createFileRoute('/generate/$slug/$recordId')({
   validateSearch: searchSchema,
   ssr: false,
-  loader: ({ context: { queryClient }, params: { slug, recordId } }) =>
-    Promise.all([
+  loaderDeps: ({ search }) => ({
+    embed: search.embed,
+    source: search.source,
+  }),
+  loader: async ({
+    context: { queryClient },
+    params: { slug, recordId },
+    deps,
+  }) => {
+    if (deps.embed === 1 || isFramedContext()) {
+      await ensureEmbedAuthReady({ source: deps.source })
+    }
+    return Promise.all([
       queryClient.ensureQueryData(SHARED_GENERATION_QUERIES.template(slug)),
       queryClient.ensureQueryData(
         SHARED_GENERATION_QUERIES.run(slug, recordId),
       ),
-    ]),
+    ])
+  },
   pendingComponent: GenerateViewPending,
   errorComponent: GenerateViewError,
   component: GenerateViewPage,
@@ -87,7 +102,7 @@ function GenerateViewError({ error }: { error: Error }) {
 function GenerateViewPage() {
   const { t } = useTranslation()
   const { slug, recordId } = Route.useParams()
-  const { embed } = Route.useSearch()
+  const { embed, interactive } = Route.useSearch()
   const isEmbed = embed === 1
   const [exportOpen, setExportOpen] = useState(false)
 
@@ -114,7 +129,7 @@ function GenerateViewPage() {
           <BuilderPreview
             recipe={recipe}
             generationResponse={runData}
-            interactionMode="static"
+            interactionMode={interactive === 1 ? 'viewport' : 'static'}
           />
         </Suspense>
       </div>

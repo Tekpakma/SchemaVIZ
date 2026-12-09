@@ -12,6 +12,7 @@ import {
   SOURCE_COOKIE,
   findStartAuthSource,
   getDefaultStartAuthSource,
+  getStartAuthSources,
   isReadOnlyRequestAllowed,
   toPublicSource,
   toPublicSources,
@@ -50,6 +51,8 @@ export type PublicStartAuthSession = {
   user: StartAuthUser | null
   source: PublicStartAuthSource
   sources: Array<PublicStartAuthSource>
+  /** Parent origins allowed to pass an OIDC bearer token to embedded views. */
+  embedAllowedOrigins: Array<string>
   auth: {
     providerLabel: string
     loginUrl: string
@@ -82,6 +85,7 @@ type OAuthOverrides = {
 
 const LEGACY_SESSION_COOKIE = 'sv_session'
 const TX_COOKIE = 'sv_start_oidc_tx'
+const EMBED_SOURCE_HEADER = 'x-schema-viz-source'
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7
 const SOURCE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365
 const TX_MAX_AGE_SECONDS = 60 * 10
@@ -211,12 +215,54 @@ function sourceCookie(source: StartAuthSource): string {
   })
 }
 
+function parseOrigin(raw: string): string | null {
+  try {
+    const parsed = new URL(raw.trim())
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return parsed.origin
+  } catch {
+    return null
+  }
+}
+
 /**
- * The source of a request is the one named in the `sv_source` cookie. The
- * cookie is only a preference: it is validated against the configured list on
- * every request, so an unknown value falls back to the default source.
+ * Origins allowed to authenticate an embedded iframe via postMessage.
+ * Includes the origin of every configured backend source plus any explicit
+ * comma-separated origins in `SCHEMA_VIZ_EMBED_ALLOWED_ORIGINS`.
+ */
+export function getAllowedEmbedOrigins(): Array<string> {
+  const origins = new Set<string>()
+  for (const source of getStartAuthSources()) {
+    const origin = parseOrigin(source.backendBaseUrl)
+    if (origin) origins.add(origin)
+  }
+  const extra = process.env.SCHEMA_VIZ_EMBED_ALLOWED_ORIGINS?.trim()
+  if (extra) {
+    for (const candidate of extra.split(',')) {
+      const origin = parseOrigin(candidate)
+      if (origin) origins.add(origin)
+    }
+  }
+  return Array.from(origins)
+}
+
+function readBearerToken(request: Request): string | null {
+  const header = request.headers.get('authorization')
+  if (!header?.toLowerCase().startsWith('bearer ')) return null
+  const token = header.slice('bearer '.length).trim()
+  return token.length > 0 ? token : null
+}
+
+/**
+ * The source of a request is resolved from the `X-SchemaViz-Source` header
+ * (used by embedded views), then the `sv_source` cookie, and finally the
+ * default source. Unknown values are ignored.
  */
 export function resolveRequestSource(request: Request): StartAuthSource {
+  const fromHeader = findStartAuthSource(
+    request.headers.get(EMBED_SOURCE_HEADER) ?? undefined,
+  )
+  if (fromHeader) return fromHeader
   const fromCookie = findStartAuthSource(parseCookies(request)[SOURCE_COOKIE])
   return fromCookie ?? getDefaultStartAuthSource()
 }
@@ -259,6 +305,7 @@ function publicSession(
     user,
     source: toPublicSource(source, defaultSourceId),
     sources: toPublicSources(),
+    embedAllowedOrigins: getAllowedEmbedOrigins(),
     auth: {
       providerLabel: source.oidc?.providerLabel ?? source.label,
       loginUrl: '/_schema-viz/auth/login',
@@ -813,6 +860,19 @@ export async function authenticateBrowserRequest(
     return null
   }
 
+  // Embedded views may forward a host OIDC bearer token directly so they do
+  // not require a separate SchemaVIZ cookie session inside an iframe. Django
+  // validates the token on every proxied request.
+  const bearerToken = readBearerToken(request)
+  if (bearerToken) {
+    return {
+      kind: 'browser',
+      user: { sub: 'embed-bearer', name: 'Embedded user' },
+      accessToken: bearerToken,
+      source,
+    }
+  }
+
   const session = await readSessionCookie(request, source)
   if (!session) {
     return null
@@ -959,7 +1019,12 @@ function buildProxyHeaders(input: Headers): Headers {
   const headers = new Headers()
   input.forEach((value, key) => {
     const lower = key.toLowerCase()
-    if (['host', 'connection', 'content-length'].includes(lower)) return
+    if (
+      ['host', 'connection', 'content-length', EMBED_SOURCE_HEADER].includes(
+        lower,
+      )
+    )
+      return
     headers.set(key, value)
   })
   headers.set('accept', input.get('accept') ?? 'application/json')
