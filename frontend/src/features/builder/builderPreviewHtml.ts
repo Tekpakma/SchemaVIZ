@@ -97,13 +97,13 @@ export function builderEditableTemplateNodeHtml(
 
 export function builderPreviewGroupLabelHtml(label: string, accent?: string) {
   const stripe = accent
-    ? `<div style="width: 3px; height: 12px; border-radius: 2px; background: ${accent}; opacity: 0.7;"></div>`
+    ? `<div style="width: 3px; height: 12px; border-radius: 2px; background: ${accent}; opacity: 0.9;"></div>`
     : ''
 
   return `
     <div style="font-family: ${GROUP_FONT}; padding: 8px 12px; display: flex; align-items: center; gap: 8px;">
       ${stripe}
-      <span style="font-size: 9px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.5;">${escapeHtml(label)}</span>
+      <span style="font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: ${SCHEMA_NODE_TITLE_COLOR.light}; opacity: 0.85;">${escapeHtml(label)}</span>
     </div>
   `
 }
