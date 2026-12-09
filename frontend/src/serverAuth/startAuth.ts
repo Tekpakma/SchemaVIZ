@@ -446,10 +446,18 @@ function clientAuth(backend: StartAuthBackend): oauth.ClientAuth {
     : oauth.None()
 }
 
+function firstForwardedValue(value: string | null): string | undefined {
+  return value?.split(',')[0]?.trim() || undefined
+}
+
 export function requestOrigin(request: Request): string {
   const url = new URL(request.url)
-  const forwardedProto = request.headers.get('x-forwarded-proto')
-  const forwardedHost = request.headers.get('x-forwarded-host')
+  const forwardedProto = firstForwardedValue(
+    request.headers.get('x-forwarded-proto'),
+  )
+  const forwardedHost = firstForwardedValue(
+    request.headers.get('x-forwarded-host'),
+  )
   if (forwardedProto && forwardedHost) {
     return `${forwardedProto}://${forwardedHost}`
   }
