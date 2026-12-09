@@ -668,12 +668,15 @@ function getFilterForModel(
   }
 }
 
-function getFallbackRouteStep(edge: TraversalEdge) {
+function getFallbackRouteStep(
+  edge: TraversalEdge,
+  modelsById: Record<string, RecipeModel | undefined>,
+) {
   if (!edge.fromModelId || !edge.toModelId) return null
 
   return {
-    fromModel: edge.fromModelId,
-    toModel: edge.toModelId,
+    fromModel: modelsById[edge.fromModelId]?.modelId ?? edge.fromModelId,
+    toModel: modelsById[edge.toModelId]?.modelId ?? edge.toModelId,
     viaField: edge.via,
     isForward: true,
     isMany: true,
@@ -754,7 +757,7 @@ export function recipeToInlineDefinition(
 
     const routeSteps = edge.routeSteps?.length
       ? edge.routeSteps
-      : [getFallbackRouteStep(edge)].filter((step) => step != null)
+      : [getFallbackRouteStep(edge, modelsById)].filter((step) => step != null)
 
     if (routeSteps.length === 0) continue
 

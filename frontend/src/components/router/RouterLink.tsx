@@ -61,7 +61,12 @@ export function BrandHomeLink({ className }: BrandHomeLinkProps) {
         className,
       )}
     >
-      <SchemaVizSVG className="size-5 shrink-0" aria-hidden="true" />
+      <SchemaVizSVG
+        width={20}
+        height={20}
+        className="size-5 shrink-0"
+        aria-hidden="true"
+      />
       <span className="text-[13.5px] font-medium tracking-tight">
         Schema<span className="font-bold">VIZ</span>
       </span>
