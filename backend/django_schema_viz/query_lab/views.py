@@ -59,14 +59,14 @@ class SchemaVizQLabBaseView(SchemaVizViewMixin, GenericAPIView):
     parser_classes = [CamelCaseJSONParser]
 
     @staticmethod
-    def _error_response(message: str, status_code: int) -> Response:
+    def _schema_viz_error_response(message: str, status_code: int) -> Response:
         return Response({"error": message}, status=status_code)
 
     def _resolve_model(
         self, app_label: str, model_name: str
     ) -> _ResolvedModel | Response:
         if not is_model_accessible_for_user(self.request.user, app_label, model_name):
-            return self._error_response(
+            return self._schema_viz_error_response(
                 f"Model {app_label}.{model_name} is not accessible",
                 status.HTTP_403_FORBIDDEN,
             )
@@ -74,7 +74,7 @@ class SchemaVizQLabBaseView(SchemaVizViewMixin, GenericAPIView):
         try:
             model = apps.get_model(app_label, model_name)
         except LookupError:
-            return self._error_response(
+            return self._schema_viz_error_response(
                 f"Model {app_label}.{model_name} not found",
                 status.HTTP_404_NOT_FOUND,
             )
@@ -374,7 +374,7 @@ class QueryRecordView(SchemaVizQLabBaseView, QLabMixin):
             try:
                 instance = self.scoped_queryset(resolved.model).get(pk=record_id)
             except resolved.model.DoesNotExist:
-                return self._error_response(
+                return self._schema_viz_error_response(
                     f"Record with pk={record_id} not found",
                     status.HTTP_404_NOT_FOUND,
                 )
@@ -413,7 +413,7 @@ class QueryRecordView(SchemaVizQLabBaseView, QLabMixin):
 
         raw_results = list(response.data.get("results", []))
         if not raw_results:
-            return self._error_response(
+            return self._schema_viz_error_response(
                 f"Record with pk={record_id} not found",
                 status.HTTP_404_NOT_FOUND,
             )
