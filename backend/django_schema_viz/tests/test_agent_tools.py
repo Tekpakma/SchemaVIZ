@@ -1,10 +1,14 @@
 """Tests for django_schema_viz.agent_tools."""
 
+from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from django_schema_viz.agent_tools import (
+    abuild_verified_diagram_link,
+    afind_records,
+    alist_published_templates,
     build_verified_diagram_link,
     find_records,
     list_published_templates,
@@ -95,3 +99,25 @@ class AgentToolsTest(TestCase):
         )
         self.assertIn("error", denied)
         self.assertNotIn("diagram_url", denied)
+
+    def test_async_wrappers_match_sync_helpers(self):
+        templates = async_to_sync(alist_published_templates)(
+            self.user, root_model="infrastructure.CloudProvider"
+        )
+        self.assertEqual([t["share_slug"] for t in templates], ["cloud-overview"])
+
+        records = async_to_sync(afind_records)(
+            self.user, "infrastructure.CloudProvider", query="Visible"
+        )
+        self.assertEqual([r["name"] for r in records["results"]], ["Visible Cloud"])
+
+        link = async_to_sync(abuild_verified_diagram_link)(
+            self.user,
+            template_slug="cloud-overview",
+            record_id=str(self.visible.pk),
+            base_url="https://draw.example.test",
+        )
+        self.assertEqual(
+            link["diagram_url"],
+            f"https://draw.example.test/generate/cloud-overview/{self.visible.pk}",
+        )

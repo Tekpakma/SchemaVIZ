@@ -11,6 +11,7 @@ REST API without coupling django-schema-viz to any agent framework.
 from typing import Any
 from urllib.parse import quote
 
+from asgiref.sync import sync_to_async
 from django.apps import apps
 from django.db import models
 from django.db.models import Q
@@ -200,3 +201,12 @@ def build_verified_diagram_link(
         "record_label": str(getattr(record, "name", "") or str(record)),
         "diagram_url": url,
     }
+
+
+alist_published_templates = sync_to_async(
+    list_published_templates, thread_sensitive=True
+)
+afind_records = sync_to_async(find_records, thread_sensitive=True)
+abuild_verified_diagram_link = sync_to_async(
+    build_verified_diagram_link, thread_sensitive=True
+)
