@@ -90,12 +90,17 @@ export function builderEditableTemplateNodeHtml(
   textContentHtml: string,
   accent?: string,
   shapeKey?: string,
+  presentation?: 'icon-first' | 'subnet-bar' | 'card',
 ) {
   const isCustomShape = Boolean(
-    shapeKey && shapeKey !== 'default' && shapeKey !== 'box',
+    (shapeKey && shapeKey !== 'default' && shapeKey !== 'box') ||
+      presentation === 'icon-first' ||
+      presentation === 'subnet-bar',
   )
+  const alignStyle =
+    presentation === 'subnet-bar' ? 'text-align: left;' : ''
   return `
-    <div style="font-family: ${NODE_FONT}; overflow: hidden;">
+    <div style="font-family: ${NODE_FONT}; overflow: hidden; ${alignStyle}">
       ${isCustomShape ? '' : editableAccentBar(accent)}
       ${textContentHtml}
     </div>

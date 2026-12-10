@@ -29,7 +29,38 @@ import {
   resolveCanvasThemeColor,
 } from '../themeColors'
 
-const EDGE_ARROW_SIZE = 8
+function drawRoundedPolyline(
+  ctx: CanvasRenderingContext2D,
+  points: Array<CanvasPoint>,
+  radius = 6,
+) {
+  if (points.length < 2) return
+  ctx.beginPath()
+  ctx.moveTo(points[0]!.x, points[0]!.y)
+  if (points.length === 2) {
+    ctx.lineTo(points[1]!.x, points[1]!.y)
+    ctx.stroke()
+    return
+  }
+  for (let i = 1; i < points.length - 1; i++) {
+    const prev = points[i - 1]!
+    const curr = points[i]!
+    const next = points[i + 1]!
+    const len1 = Math.hypot(curr.x - prev.x, curr.y - prev.y)
+    const len2 = Math.hypot(next.x - curr.x, next.y - curr.y)
+    const r = Math.min(radius, len1 / 2, len2 / 2)
+    if (r > 0.5) {
+      ctx.arcTo(curr.x, curr.y, next.x, next.y, r)
+    } else {
+      ctx.lineTo(curr.x, curr.y)
+    }
+  }
+  const last = points.at(-1)!
+  ctx.lineTo(last.x, last.y)
+  ctx.stroke()
+}
+
+const EDGE_ARROW_SIZE = 6.5
 const EDGE_LABEL_FONT_SIZE = 10
 const EDGE_LABEL_PADDING_X = 4
 const EDGE_LABEL_PADDING_Y = 2
@@ -188,13 +219,8 @@ export const CanvasEdges = memo(function CanvasEdges() {
           const flatPoints = flattenPoints(points)
           if (flatPoints.length < 4) continue
 
-          // Draw edge line
-          ctx.beginPath()
-          ctx.moveTo(flatPoints[0] ?? 0, flatPoints[1] ?? 0)
-          for (let index = 2; index < flatPoints.length; index += 2) {
-            ctx.lineTo(flatPoints[index] ?? 0, flatPoints[index + 1] ?? 0)
-          }
-          ctx.stroke()
+          // Draw edge line with clean 6px rounded orthogonal corners
+          drawRoundedPolyline(ctx, points, 6)
 
           // Draw arrowhead
           const end = points.at(-1)

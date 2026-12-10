@@ -83,13 +83,29 @@ export type CanvasGroupLayoutPolicy = {
 // Style overrides — per-node visual customisation from style templates
 // ---------------------------------------------------------------------------
 
+export type CanvasNodePresentation = 'icon-first' | 'subnet-bar' | 'card'
+
+export type CanvasGroupVariant = 'tenant' | 'package' | 'network' | 'zone'
+
+export type CanvasNodeStatusTone = 'running' | 'warning' | 'error' | 'stopped'
+
 export type CanvasNodeStyleOverrides = {
-  /** Backend shape key (e.g. "cylinder", "cloud", "server"). */
+  /** Backend shape key (e.g. "cylinder", "cloud", "server", "hexagon"). */
   shapeKey?: string
   /** Explicit border / stroke color (hex). */
   borderColor?: string
   /** Explicit background / fill color (hex). */
   backgroundColor?: string
+  /** Architectural node presentation mode. */
+  presentation?: CanvasNodePresentation
+  /** Architectural group container style. */
+  groupVariant?: CanvasGroupVariant
+  /** Subtle runtime status dot tone on icon-first nodes. */
+  statusTone?: CanvasNodeStatusTone
+  /** Compact category label for Konva-native group headers. */
+  groupCategory?: string
+  /** Plain record title for Konva-native group headers. */
+  groupTitle?: string
 }
 
 // ---------------------------------------------------------------------------

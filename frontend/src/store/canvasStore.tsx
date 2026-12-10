@@ -793,13 +793,23 @@ export const createCanvasStore = () =>
                         : undefined) ||
                     ('recordId' in incoming ? incoming.recordId : undefined) !==
                       ('recordId' in existing ? existing.recordId : undefined) ||
-                    // Per-node style overrides (shape key, border/bg color)
+                    // Per-node style overrides (shape key, border/bg color, presentation, group chrome)
                     incoming.styleOverrides?.shapeKey !==
                       existing.styleOverrides?.shapeKey ||
                     incoming.styleOverrides?.borderColor !==
                       existing.styleOverrides?.borderColor ||
                     incoming.styleOverrides?.backgroundColor !==
-                      existing.styleOverrides?.backgroundColor
+                      existing.styleOverrides?.backgroundColor ||
+                    incoming.styleOverrides?.presentation !==
+                      existing.styleOverrides?.presentation ||
+                    incoming.styleOverrides?.groupVariant !==
+                      existing.styleOverrides?.groupVariant ||
+                    incoming.styleOverrides?.groupTitle !==
+                      existing.styleOverrides?.groupTitle ||
+                    incoming.styleOverrides?.groupCategory !==
+                      existing.styleOverrides?.groupCategory ||
+                    incoming.styleOverrides?.statusTone !==
+                      existing.styleOverrides?.statusTone
                   const geometryChanged =
                     incoming.x !== existing.x ||
                     incoming.y !== existing.y ||

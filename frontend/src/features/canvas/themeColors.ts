@@ -4,7 +4,7 @@ export const CANVAS_NODE_SURFACE_VARIABLE = '--canvas-node-surface'
 export const CANVAS_NODE_SURFACE_CSS_VALUE = `var(${CANVAS_NODE_SURFACE_VARIABLE})`
 
 export const CANVAS_BACKGROUND_FALLBACKS: Record<ResolvedTheme, string> = {
-  dark: '#09090b',
+  dark: '#0f0f0f',
   light: '#ffffff',
 }
 
@@ -19,27 +19,27 @@ export function resolveCanvasExportBackground({
 }
 
 export const CANVAS_SURFACE_FALLBACKS: Record<ResolvedTheme, string> = {
-  dark: 'rgba(24, 24, 27, 0.92)',
-  light: 'rgba(255, 255, 255, 0.9)',
+  dark: '#181818',
+  light: '#ffffff',
 }
 
 export const CANVAS_NODE_BORDER_FALLBACKS: Record<ResolvedTheme, string> = {
-  dark: 'rgba(244, 244, 245, 0.16)',
-  light: 'rgba(24, 24, 27, 0.22)',
+  dark: '#424242',
+  light: '#d4d4d4',
 }
 
 // --- Selection / Interactive ---
 export const CANVAS_SELECTION_VARIABLE = '--canvas-selection'
-export const CANVAS_SELECT_COLOR = '#3b82f6'
-export const CANVAS_SELECT_FILL = 'rgba(59, 130, 246, 0.04)'
-export const CANVAS_MARQUEE_FILL = 'rgba(59, 130, 246, 0.10)'
-export const CANVAS_HELPER_LINE_COLOR = '#3b82f6'
+export const CANVAS_SELECT_COLOR = '#e20074'
+export const CANVAS_SELECT_FILL = 'rgba(226, 0, 116, 0.04)'
+export const CANVAS_MARQUEE_FILL = 'rgba(226, 0, 116, 0.08)'
+export const CANVAS_HELPER_LINE_COLOR = '#e20074'
 
 // --- Edge colors (resolved via CSS variable at runtime) ---
 export const CANVAS_EDGE_COLOR_VARIABLE = '--canvas-edge'
 export const CANVAS_EDGE_COLOR_FALLBACK: Record<ResolvedTheme, string> = {
-  dark: '#8de5db',
-  light: '#328f97',
+  dark: '#8c8c8c',
+  light: '#525252',
 }
 
 // --- Edge label text ---

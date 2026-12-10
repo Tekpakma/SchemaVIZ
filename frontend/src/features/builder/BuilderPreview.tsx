@@ -173,6 +173,15 @@ function BuilderPreviewLayerScaffold({
       {layers.map((layer) => {
         if (editingLayerLabelId === layer.id) return null
         if (shouldHideLayerLabel(layer, hideDefaultPlaceholders)) return null
+        // In read-only /generate views, suppress a redundant floating layer
+        // label when the layer only contains a single root group container
+        // that already paints its own Konva-native architectural header.
+        if (hideDefaultPlaceholders && layer.nodeIds.length === 1) {
+          const single = nodes[layer.nodeIds[0]!]
+          if (single?.kind === 'group' && single.styleOverrides?.groupTitle) {
+            return null
+          }
+        }
         const bounds = getLayerBounds(layer, nodes)
         if (!bounds) return null
 

@@ -44,8 +44,8 @@
   --brand: #c4006a;
   --brand-foreground: #ffffff;
   --brand-muted: #f3dfe8;
-  --canvas-node-surface: rgba(255, 255, 255, 0.9);
-  --canvas-edge: #328f97;
+  --canvas-node-surface: #ffffff;
+  --canvas-edge: #525252;
   --canvas-schema-title: #173a40;
   --canvas-schema-subtitle: #328f97;
   --canvas-schema-field: #416166;
@@ -88,8 +88,8 @@
   --brand: #f472b6;
   --brand-foreground: #18181b;
   --brand-muted: rgba(244, 114, 182, 0.16);
-  --canvas-node-surface: rgba(24, 24, 27, 0.92);
-  --canvas-edge: #8de5db;
+  --canvas-node-surface: #181818;
+  --canvas-edge: #8c8c8c;
   --canvas-schema-title: #e2e8f0;
   --canvas-schema-subtitle: #8de5db;
   --canvas-schema-field: #94a3b8;

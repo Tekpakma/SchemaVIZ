@@ -553,4 +553,151 @@ describe('generation preview graph', () => {
       shouldHideLayerLabel({ label: 'L1', textContent: { root: {} } }, true),
     ).toBe(false)
   })
+
+  it('computes $ram in GB, attaches statusTone for icon-first nodes, and sets native group headers', () => {
+    const recipe = createRecipe({
+      models: [
+        {
+          id: 'bg',
+          appLabel: 'configdb',
+          appVerboseName: 'ConfigDB',
+          modelName: 'businessgroup',
+          modelId: 'configdb.businessgroup',
+          displayName: 'Business Group',
+          layerId: 'service',
+        },
+        {
+          id: 'srv',
+          appLabel: 'configdb',
+          appVerboseName: 'ConfigDB',
+          modelName: 'Server',
+          modelId: 'configdb.Server',
+          displayName: 'Server',
+          layerId: 'service',
+        },
+        {
+          id: 'flv',
+          appLabel: 'configdb',
+          appVerboseName: 'ConfigDB',
+          modelName: 'flavor',
+          modelId: 'configdb.flavor',
+          displayName: 'Flavor',
+          layerId: 'service',
+        },
+      ],
+      styleDrafts: {
+        bg: {
+          sourceTemplateId: null,
+          persistedTemplateId: null,
+          name: 'BG group',
+          textContent: null,
+          visualStyles: {},
+          dimensions: {},
+          typeSpecificData: { groupVariant: 'tenant', borderColor: '#E20074' },
+          dirty: false,
+          saveState: 'idle',
+        },
+        srv: {
+          sourceTemplateId: null,
+          persistedTemplateId: null,
+          name: 'Server node',
+          textContent: null,
+          visualStyles: {},
+          dimensions: { width: 150, height: 98 },
+          typeSpecificData: { shapeKey: 'server', presentation: 'icon-first' },
+          dirty: false,
+          saveState: 'idle',
+        },
+        flv: {
+          sourceTemplateId: null,
+          persistedTemplateId: null,
+          name: 'Flavor node',
+          textContent: {
+            root: {
+              type: 'root',
+              version: 1,
+              children: [
+                {
+                  type: 'paragraph',
+                  version: 1,
+                  children: [
+                    {
+                      type: 'data-reference',
+                      path: '$ram',
+                      styles: {},
+                      version: 1,
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          visualStyles: {},
+          dimensions: { width: 150, height: 98 },
+          typeSpecificData: { shapeKey: 'pill', presentation: 'icon-first' },
+          dirty: false,
+          saveState: 'idle',
+        },
+      },
+    })
+    const response = createGenerationResponse()
+    response.result.nodes = [
+      {
+        id: 'bg:1',
+        appLabel: 'configdb',
+        modelName: 'businessgroup',
+        recordPk: '1',
+        label: 'gcp0503',
+        displayName: 'gcp0503',
+        fields: {},
+        styleTemplateId: null,
+        parentId: null,
+        isGroup: true,
+        stepUiIds: ['bg'],
+      },
+      {
+        id: 'srv:1',
+        appLabel: 'configdb',
+        modelName: 'Server',
+        recordPk: '2',
+        label: 'gcpco050301',
+        displayName: 'gcpco050301',
+        fields: { state: 'running' },
+        styleTemplateId: null,
+        parentId: 'bg:1',
+        isGroup: false,
+        stepUiIds: ['srv'],
+      },
+      {
+        id: 'flv:1',
+        appLabel: 'configdb',
+        modelName: 'flavor',
+        recordPk: '3',
+        label: 'e2-standard-4',
+        displayName: 'e2-standard-4',
+        fields: { ram: 16384 },
+        styleTemplateId: null,
+        parentId: null,
+        isGroup: false,
+        stepUiIds: ['flv'],
+      },
+    ]
+
+    const graph = getGenerationPreviewCanvasGraph(response, recipe)
+    const bgNode = graph.nodes.find((n) => n.id === 'bg:1')
+    const srvNode = graph.nodes.find((n) => n.id === 'srv:1')
+    const flvNode = graph.nodes.find((n) => n.id === 'flv:1')
+
+    expect(bgNode?.styleOverrides).toMatchObject({
+      groupVariant: 'tenant',
+      groupTitle: 'gcp0503',
+      groupCategory: 'Business Group',
+    })
+    expect(srvNode?.styleOverrides).toMatchObject({
+      shapeKey: 'server',
+      presentation: 'icon-first',
+      statusTone: 'running',
+    })
+    expect(flvNode?.html).toContain('16 GB')
+  })
 })

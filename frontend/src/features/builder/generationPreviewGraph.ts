@@ -6,7 +6,10 @@
 
 import type {
   CanvasEdge,
+  CanvasGroupVariant,
   CanvasNode,
+  CanvasNodePresentation,
+  CanvasNodeStatusTone,
   CanvasNodeStyleOverrides,
 } from '@/features/canvas/model/types'
 import {
@@ -155,7 +158,97 @@ function getDraftAccent(draft: RecipeStyleDraft | null) {
 }
 
 function withDisplayName(node: GeneratedPreviewNode) {
-  return { [DISPLAY_NAME_FIELD]: node.displayName, ...node.fields }
+  const fields = node.fields ?? {}
+  const computed: Record<string, unknown> = {
+    [DISPLAY_NAME_FIELD]: node.displayName,
+    ...fields,
+  }
+  const rawRam = fields.ram ?? fields.memory ?? fields.memory_mb
+  const numericRam =
+    typeof rawRam === 'number'
+      ? rawRam
+      : typeof rawRam === 'string' && /^\d+$/.test(rawRam.trim())
+        ? Number(rawRam.trim())
+        : null
+  if (numericRam !== null && numericRam > 0) {
+    computed.$ram =
+      numericRam >= 1024
+        ? `${Number((numericRam / 1024).toFixed(1))} GB`
+        : `${numericRam} MB`
+  }
+  return computed
+}
+
+function detectStatusTone(
+  node: GeneratedPreviewNode,
+): CanvasNodeStatusTone | undefined {
+  const raw = (node.fields?.state ?? node.fields?.status) as unknown
+  if (typeof raw !== 'string') return undefined
+  const lower = raw.trim().toLowerCase()
+  if (
+    lower === 'running' ||
+    lower === 'active' ||
+    lower === 'online' ||
+    lower === 'started' ||
+    lower === 'ok'
+  ) {
+    return 'running'
+  }
+  if (lower === 'pending' || lower === 'degraded' || lower === 'warning') {
+    return 'warning'
+  }
+  if (lower === 'error' || lower === 'failed' || lower === 'critical') {
+    return 'error'
+  }
+  if (
+    lower === 'stopped' ||
+    lower === 'terminated' ||
+    lower === 'inactive' ||
+    lower === 'offline'
+  ) {
+    return 'stopped'
+  }
+  return undefined
+}
+
+function inferGroupVariant(
+  node: GeneratedPreviewNode,
+  draft: RecipeStyleDraft | null,
+): CanvasGroupVariant {
+  const rawVariant =
+    draft?.typeSpecificData && typeof draft.typeSpecificData === 'object'
+      ? (draft.typeSpecificData as Record<string, unknown>).groupVariant
+      : undefined
+  if (
+    rawVariant === 'tenant' ||
+    rawVariant === 'package' ||
+    rawVariant === 'network' ||
+    rawVariant === 'zone'
+  ) {
+    return rawVariant
+  }
+  const lower = node.modelName.toLowerCase()
+  if (
+    !node.parentId ||
+    lower.includes('businessgroup') ||
+    lower.includes('tenant') ||
+    lower.includes('company') ||
+    lower.includes('account')
+  ) {
+    return 'tenant'
+  }
+  if (lower.includes('network') || lower.includes('vpc') || lower.includes('vlan')) {
+    return 'network'
+  }
+  if (
+    lower.includes('application') ||
+    lower === 'app' ||
+    lower.includes('package') ||
+    lower.includes('landscape')
+  ) {
+    return 'package'
+  }
+  return 'zone'
 }
 
 function normalizeLabelWord(value: string) {
@@ -263,18 +356,35 @@ function readStyleOverrides(
     overrides.borderColor = data.borderColor
   if (typeof data.backgroundColor === 'string')
     overrides.backgroundColor = data.backgroundColor
+  if (
+    data.presentation === 'icon-first' ||
+    data.presentation === 'subnet-bar' ||
+    data.presentation === 'card'
+  ) {
+    overrides.presentation = data.presentation as CanvasNodePresentation
+  }
+  if (
+    data.groupVariant === 'tenant' ||
+    data.groupVariant === 'package' ||
+    data.groupVariant === 'network' ||
+    data.groupVariant === 'zone'
+  ) {
+    overrides.groupVariant = data.groupVariant as CanvasGroupVariant
+  }
   return Object.keys(overrides).length > 0 ? overrides : undefined
 }
 
 function getNodeStyleContent({
   draft,
   node,
+  presentation,
   recipeAccent,
   shapeKey,
   styleTemplate,
 }: {
   draft: RecipeStyleDraft | null
   node: GeneratedPreviewNode
+  presentation?: CanvasNodePresentation
   recipeAccent: string | undefined
   shapeKey?: string
   styleTemplate: StyleTemplate | null | undefined
@@ -287,6 +397,7 @@ function getNodeStyleContent({
         renderTemplateTextContent(draft.textContent, withDisplayName(node)),
         recipeAccent ?? getTemplateAccent(styleTemplate),
         shapeKey,
+        presentation,
       ),
     }
   }
@@ -302,6 +413,7 @@ function getNodeStyleContent({
         ),
         recipeAccent ?? getTemplateAccent(styleTemplate),
         shapeKey,
+        presentation,
       ),
     }
   }
@@ -546,7 +658,8 @@ export function getGenerationPreviewCanvasGraph(
       const recipeAccent =
         getDraftAccent(recipeDraft) ?? getRecipeAccent(recipe, recipeModel)
       const label = node.displayName || node.label || ''
-      const category = recipeModel?.alias || recipeModel?.displayName || undefined
+      const category =
+        recipeModel?.alias || recipeModel?.displayName || undefined
       const labelContent = getGroupLabelContent({
         category,
         draft: recipeDraft,
@@ -554,6 +667,25 @@ export function getGenerationPreviewCanvasGraph(
         node,
         recipeAccent,
       })
+      const usesCustomGroupHtml = Boolean(recipeDraft?.textContent)
+      const groupVariant = inferGroupVariant(node, recipeDraft)
+      const groupHeaderHeight = usesCustomGroupHtml
+        ? GENERATION_GROUP_LABEL_HEIGHT
+        : groupVariant === 'tenant'
+          ? 40
+          : groupVariant === 'package'
+            ? 26
+            : 34
+      const groupStyleOverrides: CanvasNodeStyleOverrides = {
+        ...(recipeAccent ? { borderColor: recipeAccent } : {}),
+        ...(!usesCustomGroupHtml
+          ? {
+              groupVariant,
+              groupTitle: label,
+              ...(category ? { groupCategory: category } : {}),
+            }
+          : {}),
+      }
 
       groupNodes.push({
         id: node.id,
@@ -570,12 +702,11 @@ export function getGenerationPreviewCanvasGraph(
         height: BUILDER_PREVIEW_GROUP_MIN_HEIGHT,
         lexicalJson: labelContent.lexicalJson,
         html: labelContent.html,
-        contentHeight: GENERATION_GROUP_LABEL_HEIGHT,
+        contentHeight: groupHeaderHeight,
         groupLayout: getRecipeGroupLayoutForGeneratedGroup(recipe, node),
         version: 1,
-        // Containers keep the model colour on their border; shapes do not apply.
-        ...(recipeAccent
-          ? { styleOverrides: { borderColor: recipeAccent } }
+        ...(Object.keys(groupStyleOverrides).length > 0
+          ? { styleOverrides: groupStyleOverrides }
           : {}),
       })
     } else {
@@ -590,10 +721,22 @@ export function getGenerationPreviewCanvasGraph(
       const styleTemplate = node.styleTemplateId
         ? styleTemplatesById.get(node.styleTemplateId)
         : null
-      const styleOverrides = readStyleOverrides(recipeDraft, styleTemplate)
+      const baseStyleOverrides = readStyleOverrides(recipeDraft, styleTemplate)
+      const statusTone =
+        baseStyleOverrides?.presentation === 'icon-first'
+          ? detectStatusTone(node)
+          : undefined
+      const styleOverrides: CanvasNodeStyleOverrides | undefined =
+        baseStyleOverrides || statusTone
+          ? {
+              ...baseStyleOverrides,
+              ...(statusTone ? { statusTone } : {}),
+            }
+          : undefined
       const styleContent = getNodeStyleContent({
         draft: recipeDraft,
         node,
+        presentation: styleOverrides?.presentation,
         recipeAccent,
         shapeKey: styleOverrides?.shapeKey,
         styleTemplate,

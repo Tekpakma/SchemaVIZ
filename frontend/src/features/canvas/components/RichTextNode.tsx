@@ -22,6 +22,21 @@ import type { NodeId } from '@/features/canvas/model/types'
 import { memo, useCallback, useMemo } from 'react'
 import type { KonvaEventObject } from 'konva/lib/Node'
 import { getCanvasNodeShapeDefinition } from '../nodeShapes'
+import {
+  drawArchitecturalGroupSurface,
+  drawIconFirstSymbol,
+  drawSubnetBarSurface,
+  ICON_FIRST_SYMBOL_SIZE,
+  ICON_FIRST_TEXT_OFFSET_Y,
+  ICON_FIRST_TOP_PADDING,
+  SUBNET_BAR_TEXT_OFFSET_X,
+} from '../architecturalSymbols'
+import type {
+  CanvasGroupVariant,
+  CanvasNodePresentation,
+  CanvasNodeStatusTone,
+} from '@/features/canvas/model/types'
+import type { ResolvedTheme } from '@/features/theme/constants'
 import { getRenderTagTextBounds } from '@/features/rendering/renderTagTextBounds'
 import { useNodeResizeTransformer } from '../hooks/useNodeResizeTransformer'
 import type { NodeResizeFrame } from '../hooks/useNodeResizeTransformer'
@@ -42,6 +57,12 @@ type RichTextNodeSurfaceProps = {
   dash?: Array<number>
   cornerRadius: number
   shapeKey?: string
+  presentation?: CanvasNodePresentation
+  statusTone?: CanvasNodeStatusTone
+  groupVariant?: CanvasGroupVariant
+  groupTitle?: string
+  groupCategory?: string
+  theme: ResolvedTheme
 }
 
 type RichTextNodeContentProps = {
@@ -210,28 +231,14 @@ function drawDocumentScene(
 }
 
 function drawNetworkScene(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const pad = 3
-  const r = Math.min(12, (w - pad * 2) / 2, (h - pad * 2) / 2)
+  const pad = 2
+  const r = Math.min(4, (w - pad * 2) / 2, (h - pad * 2) / 2)
   ctx.moveTo(pad + r, pad)
   ctx.arcTo(w - pad, pad, w - pad, h - pad, r)
   ctx.arcTo(w - pad, h - pad, pad, h - pad, r)
   ctx.arcTo(pad, h - pad, pad, pad, r)
   ctx.arcTo(pad, pad, w - pad, pad, r)
   ctx.closePath()
-
-  // Four corner port dots to distinguish network/subnet cards from group boxes
-  const dotInset = 11
-  const dotR = 2.5
-  const corners: Array<[number, number]> = [
-    [dotInset, dotInset],
-    [w - dotInset, dotInset],
-    [dotInset, h - dotInset],
-    [w - dotInset, h - dotInset],
-  ]
-  for (const [cx, cy] of corners) {
-    ctx.moveTo(cx + dotR, cy)
-    ctx.arc(cx, cy, dotR, 0, Math.PI * 2)
-  }
 }
 
 function drawPillScene(ctx: CanvasRenderingContext2D, w: number, h: number) {
@@ -363,7 +370,99 @@ const RichTextNodeSurface = memo(function RichTextNodeSurface({
   dash,
   cornerRadius,
   shapeKey,
+  presentation,
+  statusTone,
+  groupVariant,
+  groupTitle,
+  groupCategory,
+  theme,
 }: RichTextNodeSurfaceProps) {
+  // 1. Konva-native COSMOS Swiss-Grid architectural group container
+  if (groupTitle) {
+    return (
+      <Shape
+        width={width}
+        height={height}
+        perfectDrawEnabled={false}
+        listening
+        sceneFunc={(context, shape) => {
+          drawArchitecturalGroupSurface(
+            context._context,
+            shape.width(),
+            shape.height(),
+            theme,
+            groupVariant ?? 'zone',
+            groupTitle,
+            groupCategory,
+          )
+        }}
+        hitFunc={(context, shape) => {
+          context.beginPath()
+          context.rect(0, 0, shape.width(), shape.height())
+          context.closePath()
+          context.fillStrokeShape(shape)
+        }}
+      />
+    )
+  }
+
+  // 2. Icon-First 48x48 architectural symbol (no outer card box around caption)
+  if (presentation === 'icon-first') {
+    return (
+      <Shape
+        width={width}
+        height={height}
+        perfectDrawEnabled={false}
+        listening
+        sceneFunc={(context, shape) => {
+          const symSize = Math.min(ICON_FIRST_SYMBOL_SIZE, shape.width() - 8)
+          const ox = (shape.width() - symSize) / 2
+          drawIconFirstSymbol(
+            context._context,
+            shapeKey,
+            ox,
+            ICON_FIRST_TOP_PADDING,
+            symSize,
+            theme,
+            statusTone,
+          )
+        }}
+        hitFunc={(context, shape) => {
+          context.beginPath()
+          context.rect(0, 0, shape.width(), shape.height())
+          context.closePath()
+          context.fillStrokeShape(shape)
+        }}
+      />
+    )
+  }
+
+  // 3. Flat technical Subnet Bar (left bus line + topology icon)
+  if (presentation === 'subnet-bar') {
+    return (
+      <Shape
+        width={width}
+        height={height}
+        perfectDrawEnabled={false}
+        listening
+        sceneFunc={(context, shape) => {
+          drawSubnetBarSurface(
+            context._context,
+            shape.width(),
+            shape.height(),
+            theme,
+          )
+        }}
+        hitFunc={(context, shape) => {
+          context.beginPath()
+          context.rect(0, 0, shape.width(), shape.height())
+          context.closePath()
+          context.fillStrokeShape(shape)
+        }}
+      />
+    )
+  }
+
   const isCustomShape = shapeKey && shapeKey !== 'default' && shapeKey !== 'box'
 
   if (isCustomShape) {
@@ -628,6 +727,12 @@ export const RichTextNode = memo(function RichTextNode({
         dash={isGroup ? [7, 4] : undefined}
         cornerRadius={shapeDefinition.cornerRadius}
         shapeKey={node.styleOverrides?.shapeKey}
+        presentation={node.styleOverrides?.presentation}
+        statusTone={node.styleOverrides?.statusTone}
+        groupVariant={isGroup ? node.styleOverrides?.groupVariant : undefined}
+        groupTitle={isGroup ? node.styleOverrides?.groupTitle : undefined}
+        groupCategory={isGroup ? node.styleOverrides?.groupCategory : undefined}
+        theme={resolvedTheme}
       />
       {isSelected && (
         <Rect
@@ -736,12 +841,35 @@ export const RichTextNodeText = memo(function RichTextNodeText({
   const showResolved = useShowResolvedReferences()
   const { resolvedTheme } = useTheme()
 
-  const layoutResult = useMemo(() => {
-    if (!node) return null
-    return getRenderTagLayout(node, showResolved, resolvedTheme)
-  }, [node, showResolved, resolvedTheme])
+  const presentation = node?.styleOverrides?.presentation
+  const isNativeGroupHeader = Boolean(
+    node?.kind === 'group' && node.styleOverrides?.groupTitle,
+  )
+  const textBoxWidth =
+    node && presentation === 'subnet-bar'
+      ? Math.max(60, node.width - SUBNET_BAR_TEXT_OFFSET_X - 6)
+      : (node?.width ?? 0)
 
-  if (!node || !layoutResult || editingNodeId === node.id) {
+  const layoutResult = useMemo(() => {
+    if (!node || isNativeGroupHeader) return null
+    const target =
+      presentation === 'subnet-bar' ? { ...node, width: textBoxWidth } : node
+    return getRenderTagLayout(target, showResolved, resolvedTheme)
+  }, [
+    node,
+    isNativeGroupHeader,
+    presentation,
+    textBoxWidth,
+    showResolved,
+    resolvedTheme,
+  ])
+
+  if (
+    !node ||
+    isNativeGroupHeader ||
+    !layoutResult ||
+    editingNodeId === node.id
+  ) {
     return null
   }
 
@@ -754,6 +882,30 @@ export const RichTextNodeText = memo(function RichTextNodeText({
         x={node.x}
         y={node.y}
         width={node.width}
+        layoutResult={layoutResult}
+      />
+    )
+  }
+
+  if (presentation === 'icon-first') {
+    return (
+      <RichTextNodeContent
+        x={node.x}
+        y={node.y + ICON_FIRST_TEXT_OFFSET_Y}
+        width={node.width}
+        height={Math.max(24, node.height - ICON_FIRST_TEXT_OFFSET_Y)}
+        layoutResult={layoutResult}
+      />
+    )
+  }
+
+  if (presentation === 'subnet-bar') {
+    return (
+      <RichTextNodeContent
+        x={node.x + SUBNET_BAR_TEXT_OFFSET_X}
+        y={node.y}
+        width={textBoxWidth}
+        height={node.height}
         layoutResult={layoutResult}
       />
     )
