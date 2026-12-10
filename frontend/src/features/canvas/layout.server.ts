@@ -19,12 +19,41 @@ function getElk() {
   return elkPromise
 }
 
+function stripAllPortsFromElkGraph(node: Parameters<ELK['layout']>[0]) {
+  delete node.ports
+  if (node.layoutOptions) {
+    delete node.layoutOptions['org.eclipse.elk.portConstraints']
+  }
+  if (node.edges) {
+    for (const edge of node.edges) {
+      edge.sources = edge.sources.map((s) => s.split(':port:')[0] ?? s)
+      edge.targets = edge.targets.map((t) => t.split(':port:')[0] ?? t)
+    }
+  }
+  for (const child of node.children ?? []) {
+    stripAllPortsFromElkGraph(child)
+  }
+}
+
 export async function runElkLayout(input: CanvasLayoutInput) {
   const elkInstance = await getElk()
   const graph = createElkGraph(input)
-  const laidOutGraph = await elkInstance.layout(graph)
-
-  return createGraphLayoutResult(laidOutGraph)
+  try {
+    const laidOutGraph = await elkInstance.layout(graph)
+    return createGraphLayoutResult(laidOutGraph)
+  } catch (error) {
+    // Fallback for complex multi-level compound graphs where ELK's port-based
+    // crossing minimizer throws an internal NPE: retry with free node-to-node
+    // attachment so the diagram never collapses to (0, 0).
+    console.warn(
+      '[runElkLayout] Port-constrained layout failed; retrying without fixed ports:',
+      error,
+    )
+    const fallbackGraph = createElkGraph(input)
+    stripAllPortsFromElkGraph(fallbackGraph)
+    const laidOutGraph = await elkInstance.layout(fallbackGraph)
+    return createGraphLayoutResult(laidOutGraph)
+  }
 }
 
 export function getForwardedBackendHeaders(auth: StartAuthContext) {

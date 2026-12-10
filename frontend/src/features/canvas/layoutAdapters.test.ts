@@ -523,6 +523,76 @@ describe('layoutAdapters', () => {
     ])
   })
 
+  it('omits unused fixed-side ports on compound groups without direct edges to avoid ELK INCLUDE_CHILDREN crashes', () => {
+    const groupNode: CanvasNode = {
+      id: 'bg',
+      kind: 'group',
+      shape: 'group',
+      layoutMode: 'auto',
+      x: 0,
+      y: 0,
+      width: 220,
+      height: 120,
+      lexicalJson: '',
+      html: '',
+      contentHeight: 38,
+      groupLayout: { strategy: 'nested' },
+      version: 1,
+    }
+    const appGroup: CanvasNode = {
+      ...groupNode,
+      id: 'app',
+      parentGroupId: 'bg',
+    }
+    const serverNode: CanvasNode = {
+      id: 'srv',
+      kind: 'generation',
+      shape: 'box',
+      layoutMode: 'auto',
+      parentGroupId: 'app',
+      x: 0,
+      y: 0,
+      width: 164,
+      height: 98,
+      lexicalJson: '',
+      html: '',
+      contentHeight: 0,
+      version: 1,
+    }
+    const flavorNode: CanvasNode = {
+      ...serverNode,
+      id: 'flv',
+      parentGroupId: undefined,
+    }
+    const elkGraph = createElkGraph({
+      nodesById: {
+        bg: groupNode,
+        app: appGroup,
+        srv: serverNode,
+        flv: flavorNode,
+      },
+      nodeOrder: ['bg', 'app', 'srv', 'flv'],
+      childIdsByGroupId: { bg: ['app'], app: ['srv'] },
+      edgesById: {
+        e1: {
+          id: 'e1',
+          sourceNodeId: 'srv',
+          targetNodeId: 'flv',
+          kind: 'default',
+        },
+      },
+      edgeOrder: ['e1'],
+      flowDirection: 'LR',
+    })
+
+    const bgElk = elkGraph.children?.find((c) => c.id === 'bg')
+    const appElk = bgElk?.children?.find((c) => c.id === 'app')
+    const srvElk = appElk?.children?.find((c) => c.id === 'srv')
+    expect(bgElk?.ports).toBeUndefined()
+    expect(appElk?.ports).toBeUndefined()
+    expect(srvElk?.ports?.length).toBeGreaterThan(0)
+  })
+
   it('ignores placeholder ELK edge label positions so route midpoint fallback can render labels', () => {
     const laidOutGraph: ElkNode = {
       id: 'root',

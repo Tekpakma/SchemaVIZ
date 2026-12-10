@@ -390,6 +390,7 @@ function createElkNode(
   input: CanvasLayoutInput,
   node: CanvasNode,
   directional: boolean,
+  directEdgeEndpointIds: ReadonlySet<NodeId>,
 ): ElkNode {
   const childIds = getDirectChildIds(input, node.id)
   const children = R.pipe(
@@ -400,13 +401,23 @@ function createElkNode(
         return []
       }
 
-      return [createElkNode(input, childNode, directional)]
+      return [createElkNode(input, childNode, directional, directEdgeEndpointIds)]
     }),
   )
 
-  const layoutOptions: LayoutOptions = {
-    [ELK_PORT_CONSTRAINTS_OPTION]: directional ? 'FIXED_SIDE' : 'FREE',
-  }
+  // Compound groups that have no edges attached directly to themselves must
+  // NOT carry unused FIXED_SIDE ports: under `elk.hierarchyHandling:
+  // INCLUDE_CHILDREN`, ELK synthesizes dummy boundary ports for cross-hierarchy
+  // edges and throws an NPE (`c.c.p`) inside HyperedgeCrossingsCounter when a
+  // compound container also declares unused FIXED_SIDE ports.
+  const isCompoundWithoutDirectEdges =
+    children.length > 0 && !directEdgeEndpointIds.has(node.id)
+
+  const layoutOptions: LayoutOptions = isCompoundWithoutDirectEdges
+    ? {}
+    : {
+        [ELK_PORT_CONSTRAINTS_OPTION]: directional ? 'FIXED_SIDE' : 'FREE',
+      }
 
   // Group nodes delegate inner layout to ELK via SEPARATE_CHILDREN; ELK
   // computes both child positions and the group's own dimensions during
@@ -435,7 +446,7 @@ function createElkNode(
     y: node.y,
     ...(width !== undefined ? { width } : {}),
     ...(height !== undefined ? { height } : {}),
-    ports: createElkPortsForNode(node),
+    ...(isCompoundWithoutDirectEdges ? {} : { ports: createElkPortsForNode(node) }),
     layoutOptions,
     ...(children.length > 0 ? { children } : {}),
   }
@@ -542,6 +553,22 @@ export function createElkGraph(input: CanvasLayoutInput): ElkNode {
     Object.values(input.nodesById),
   )
   const directional = isDirectionalAlgorithm(input.layoutOptions)
+  const validEdges = R.pipe(
+    input.edgeOrder,
+    R.flatMap((edgeId) => {
+      const edge = input.edgesById[edgeId]
+      if (!edge || !isValidLayoutEdge(input, edge, parentNodeIdByNodeId)) {
+        return []
+      }
+      return [edge]
+    }),
+  )
+  const directEdgeEndpointIds = new Set<NodeId>()
+  for (const edge of validEdges) {
+    directEdgeEndpointIds.add(edge.sourceNodeId)
+    directEdgeEndpointIds.add(edge.targetNodeId)
+  }
+
   const rootChildren = R.pipe(
     input.nodeOrder,
     R.flatMap((nodeId) => {
@@ -550,20 +577,12 @@ export function createElkGraph(input: CanvasLayoutInput): ElkNode {
         return []
       }
 
-      return [createElkNode(input, node, directional)]
+      return [createElkNode(input, node, directional, directEdgeEndpointIds)]
     }),
   )
 
-  const edges = R.pipe(
-    input.edgeOrder,
-    R.flatMap((edgeId) => {
-      const edge = input.edgesById[edgeId]
-      if (!edge || !isValidLayoutEdge(input, edge, parentNodeIdByNodeId)) {
-        return []
-      }
-
-      return [createElkEdge(edge, flowDirection, input.layoutOptions)]
-    }),
+  const edges = validEdges.map((edge) =>
+    createElkEdge(edge, flowDirection, input.layoutOptions),
   )
 
   // Directional algorithms get Layered defaults as base + explicit direction.

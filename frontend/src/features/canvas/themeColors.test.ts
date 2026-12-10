@@ -28,7 +28,7 @@ describe('resolveCanvasThemeColor', () => {
 
   it('matches export backgrounds to the app theme backgrounds', () => {
     expect(CANVAS_BACKGROUND_FALLBACKS).toEqual({
-      dark: '#09090b',
+      dark: '#0f0f0f',
       light: '#ffffff',
     })
   })
@@ -45,7 +45,7 @@ describe('resolveCanvasThemeColor', () => {
         appearance: 'dark',
         transparent: false,
       }),
-    ).toBe('#09090b')
+    ).toBe('#0f0f0f')
     expect(
       resolveCanvasExportBackground({
         appearance: 'dark',

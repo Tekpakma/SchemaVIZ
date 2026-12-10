@@ -322,7 +322,8 @@ function BuilderPreviewAutoLayout({
       if (shouldFitViewport) onLayoutViewportAppliedRef.current()
       onLayoutSettled(completedLayoutSignature)
     },
-    onError: (_error, { layoutSignature: completedLayoutSignature }) => {
+    onError: (error, { layoutSignature: completedLayoutSignature }) => {
+      console.error('[BuilderPreviewAutoLayout] ELK layout failed:', error)
       onLayoutSettled(completedLayoutSignature)
     },
   })

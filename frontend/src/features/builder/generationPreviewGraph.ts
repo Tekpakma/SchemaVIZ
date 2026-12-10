@@ -768,22 +768,36 @@ export function getGenerationPreviewCanvasGraph(
     nodes.map((node) => [node.id, node.modelName]),
   )
 
-  // Edges that cross a container wall (a server inside its environment
-  // pointing at a subnet inside its network) can only be routed when every
-  // container is laid out by the root ELK pass; that costs the compact
-  // rectpacking of edge-free groups, so it is only switched on when needed.
-  const crossesHierarchy = resultEdges.some(
-    (edge) =>
+  // Edges that cross a container wall (a server inside its application
+  // pointing at a root breakout flavor or a subnet inside its network) can
+  // only be routed when the enclosing containers participate in the root ELK
+  // pass (`INCLUDE_CHILDREN`). Only mark containers on a cross-hierarchy path
+  // as `nested` so unrelated edge-free sibling groups (like a Network holding
+  // 15 subnets) keep compact `rectpacking` instead of stacking vertically.
+  const nestedGroupIds = new Set<string>()
+  for (const edge of resultEdges) {
+    if (
       parentNodeIdByNodeId.get(edge.source) !==
         parentNodeIdByNodeId.get(edge.target) &&
       isRenderableCanvasEdge(
         { sourceNodeId: edge.source, targetNodeId: edge.target },
         parentNodeIdByNodeId,
-      ),
-  )
+      )
+    ) {
+      for (const id of ancestorChain(edge.source, parentNodeIdByNodeId)) {
+        nestedGroupIds.add(id)
+      }
+      for (const id of ancestorChain(edge.target, parentNodeIdByNodeId)) {
+        nestedGroupIds.add(id)
+      }
+    }
+  }
+  const crossesHierarchy = nestedGroupIds.size > 0
   if (crossesHierarchy) {
     for (const group of groupNodes) {
-      if (group.kind === 'group') group.groupLayout = { strategy: 'nested' }
+      if (group.kind === 'group' && nestedGroupIds.has(group.id)) {
+        group.groupLayout = { strategy: 'nested' }
+      }
     }
   }
 

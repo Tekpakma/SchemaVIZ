@@ -115,7 +115,7 @@ describe('canvas export serializer', () => {
             modelId: '42',
           },
           style: {
-            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+            backgroundColor: '#ffffff',
             borderColor: 'transparent',
             borderRadius: 8,
             borderWidth: 0,
@@ -129,8 +129,8 @@ describe('canvas export serializer', () => {
             label: 'Group Label',
           },
           style: {
-            backgroundColor: 'rgba(255, 255, 255, 0.9)',
-            borderColor: '#3b82f6',
+            backgroundColor: '#ffffff',
+            borderColor: '#e20074',
             borderRadius: 10,
             borderWidth: 1.5,
           },
@@ -145,7 +145,7 @@ describe('canvas export serializer', () => {
           targetHandle: 'group-1:port:LEFT',
           type: 'elk',
           style: {
-            stroke: '#328f97',
+            stroke: '#525252',
             strokeWidth: 1.4,
           },
           data: {
