@@ -93,30 +93,35 @@ function drawCloudScene(ctx: CanvasRenderingContext2D, w: number, h: number) {
 }
 
 function drawServerScene(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const r = 4
-  const pad = 4
-  const bayH = (h - 2 * pad) / 3
+  const r = 8
+  const bezelH = Math.min(18, Math.max(14, h * 0.18))
 
   // Chassis (rounded rect)
-  ctx.moveTo(pad + r, pad)
-  ctx.arcTo(w - pad, pad, w - pad, h - pad, r)
-  ctx.arcTo(w - pad, h - pad, pad, h - pad, r)
-  ctx.arcTo(pad, h - pad, pad, pad, r)
-  ctx.arcTo(pad, pad, w - pad, pad, r)
+  ctx.moveTo(r, 0)
+  ctx.arcTo(w, 0, w, h, r)
+  ctx.arcTo(w, h, 0, h, r)
+  ctx.arcTo(0, h, 0, 0, r)
+  ctx.arcTo(0, 0, w, 0, r)
   ctx.closePath()
 
-  // Bay dividers
-  ctx.moveTo(pad, pad + bayH)
-  ctx.lineTo(w - pad, pad + bayH)
-  ctx.moveTo(pad, pad + 2 * bayH)
-  ctx.lineTo(w - pad, pad + 2 * bayH)
+  // Compact top rack bezel divider (leaves entire body below open for text)
+  ctx.moveTo(0, bezelH)
+  ctx.lineTo(w, bezelH)
 
-  // LEDs
+  // Three crisp status LEDs in the top-left bezel
+  const ledY = bezelH / 2
   for (let i = 0; i < 3; i++) {
-    const cy = pad + bayH * i + bayH / 2
-    const cx = pad + 12
-    ctx.moveTo(cx + 3, cy)
-    ctx.arc(cx, cy, 3, 0, Math.PI * 2)
+    const cx = 13 + i * 9
+    ctx.moveTo(cx + 2.2, ledY)
+    ctx.arc(cx, ledY, 2.2, 0, Math.PI * 2)
+  }
+
+  // Compact vent line on the top-right bezel
+  const ventRight = w - 12
+  const ventLeft = Math.max(w - 40, 48)
+  if (ventRight > ventLeft) {
+    ctx.moveTo(ventLeft, ledY)
+    ctx.lineTo(ventRight, ledY)
   }
 }
 
@@ -205,13 +210,107 @@ function drawDocumentScene(
 }
 
 function drawNetworkScene(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const r = Math.min(12, w / 2, h / 2)
+  const pad = 3
+  const r = Math.min(12, (w - pad * 2) / 2, (h - pad * 2) / 2)
+  ctx.moveTo(pad + r, pad)
+  ctx.arcTo(w - pad, pad, w - pad, h - pad, r)
+  ctx.arcTo(w - pad, h - pad, pad, h - pad, r)
+  ctx.arcTo(pad, h - pad, pad, pad, r)
+  ctx.arcTo(pad, pad, w - pad, pad, r)
+  ctx.closePath()
+
+  // Four corner port dots to distinguish network/subnet cards from group boxes
+  const dotInset = 11
+  const dotR = 2.5
+  const corners: Array<[number, number]> = [
+    [dotInset, dotInset],
+    [w - dotInset, dotInset],
+    [dotInset, h - dotInset],
+    [w - dotInset, h - dotInset],
+  ]
+  for (const [cx, cy] of corners) {
+    ctx.moveTo(cx + dotR, cy)
+    ctx.arc(cx, cy, dotR, 0, Math.PI * 2)
+  }
+}
+
+function drawPillScene(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const r = Math.min(h / 2, w / 2)
   ctx.moveTo(r, 0)
   ctx.arcTo(w, 0, w, h, r)
   ctx.arcTo(w, h, 0, h, r)
   ctx.arcTo(0, h, 0, 0, r)
   ctx.arcTo(0, 0, w, 0, r)
   ctx.closePath()
+}
+
+function drawChamferScene(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const cut = Math.min(14, w * 0.12, h * 0.24)
+  drawPolygonScene(ctx, [
+    [cut, 0],
+    [w - cut, 0],
+    [w, cut],
+    [w, h - cut],
+    [w - cut, h],
+    [cut, h],
+    [0, h - cut],
+    [0, cut],
+  ])
+}
+
+function drawFolderScene(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const r = 6
+  const tabH = Math.min(14, h * 0.18)
+  const tabW = Math.min(w * 0.42, 84)
+  ctx.moveTo(0, tabH)
+  ctx.lineTo(0, r)
+  ctx.quadraticCurveTo(0, 0, r, 0)
+  ctx.lineTo(tabW - 10, 0)
+  ctx.quadraticCurveTo(tabW - 4, 0, tabW, tabH * 0.55)
+  ctx.lineTo(tabW + 6, tabH)
+  ctx.lineTo(w - r, tabH)
+  ctx.quadraticCurveTo(w, tabH, w, tabH + r)
+  ctx.lineTo(w, h - r)
+  ctx.quadraticCurveTo(w, h, w - r, h)
+  ctx.lineTo(r, h)
+  ctx.quadraticCurveTo(0, h, 0, h - r)
+  ctx.closePath()
+}
+
+function drawStackScene(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const offset = 7
+  const r = 8
+  const fw = w - offset
+  const fh = h - offset
+
+  // Back stacked card peek (top-right)
+  ctx.moveTo(offset + r, 0)
+  ctx.arcTo(w, 0, w, fh, r)
+  ctx.arcTo(w, fh, offset, fh, r)
+  ctx.lineTo(fw, fh)
+  ctx.moveTo(offset + r, 0)
+  ctx.lineTo(offset, offset)
+
+  // Front primary card
+  ctx.moveTo(r, offset)
+  ctx.arcTo(fw, offset, fw, h, r)
+  ctx.arcTo(fw, h, 0, h, r)
+  ctx.arcTo(0, h, 0, offset, r)
+  ctx.arcTo(0, offset, fw, offset, r)
+  ctx.closePath()
+}
+
+function drawGatewayScene(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const tip = Math.min(20, w * 0.14)
+  const notch = Math.min(12, w * 0.08)
+  drawPolygonScene(ctx, [
+    [0, 0],
+    [w - tip, 0],
+    [w, h / 2],
+    [w - tip, h],
+    [0, h],
+    [notch, h / 2],
+  ])
 }
 
 const CUSTOM_SHAPE_SCENES: Record<
@@ -229,6 +328,28 @@ const CUSTOM_SHAPE_SCENES: Record<
   person: drawPersonScene,
   document: drawDocumentScene,
   network: drawNetworkScene,
+  pill: drawPillScene,
+  chamfer: drawChamferScene,
+  folder: drawFolderScene,
+  stack: drawStackScene,
+  gateway: drawGatewayScene,
+}
+
+function hexWithAlpha(color: string, alpha: number): string {
+  const match = /^#([0-9a-f]{6})$/i.exec(color.trim())
+  if (!match) return color
+  const hex = match[1]!
+  const r = Number.parseInt(hex.slice(0, 2), 16)
+  const g = Number.parseInt(hex.slice(2, 4), 16)
+  const b = Number.parseInt(hex.slice(4, 6), 16)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+function getShapeTopContentInset(shapeKey: string | undefined, height: number) {
+  if (shapeKey === 'server') return Math.min(18, Math.max(14, height * 0.18))
+  if (shapeKey === 'folder') return Math.min(14, height * 0.18)
+  if (shapeKey === 'stack') return 7
+  return 0
 }
 
 const NETWORK_DASH = [6, 4]
@@ -478,6 +599,14 @@ export const RichTextNode = memo(function RichTextNode({
     onDragEnd?.()
   }
 
+  const groupAccent = node.styleOverrides?.borderColor || CANVAS_SELECT_COLOR
+  const surfaceFill = isGroup
+    ? hexWithAlpha(groupAccent, resolvedTheme === 'dark' ? 0.065 : 0.045)
+    : fill
+  const resolvedStroke = isGroup
+    ? hexWithAlpha(groupAccent, resolvedTheme === 'dark' ? 0.58 : 0.48)
+    : surfaceStroke
+
   return (
     <Group
       x={node.x}
@@ -494,10 +623,9 @@ export const RichTextNode = memo(function RichTextNode({
       <RichTextNodeSurface
         width={node.width}
         height={node.height}
-        fill={fill}
-        opacity={isGroup ? 0.16 : undefined}
-        stroke={isGroup ? CANVAS_SELECT_COLOR : surfaceStroke}
-        dash={isGroup ? [8, 4] : undefined}
+        fill={surfaceFill}
+        stroke={resolvedStroke}
+        dash={isGroup ? [7, 4] : undefined}
         cornerRadius={shapeDefinition.cornerRadius}
         shapeKey={node.styleOverrides?.shapeKey}
       />
@@ -631,12 +759,17 @@ export const RichTextNodeText = memo(function RichTextNodeText({
     )
   }
 
+  const topInset = getShapeTopContentInset(
+    node.styleOverrides?.shapeKey,
+    node.height,
+  )
+
   return (
     <RichTextNodeContent
       x={node.x}
-      y={node.y}
+      y={node.y + topInset}
       width={node.width}
-      height={node.height}
+      height={Math.max(24, node.height - topInset)}
       layoutResult={layoutResult}
     />
   )

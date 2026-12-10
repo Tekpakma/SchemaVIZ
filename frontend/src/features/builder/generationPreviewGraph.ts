@@ -270,11 +270,13 @@ function getNodeStyleContent({
   draft,
   node,
   recipeAccent,
+  shapeKey,
   styleTemplate,
 }: {
   draft: RecipeStyleDraft | null
   node: GeneratedPreviewNode
   recipeAccent: string | undefined
+  shapeKey?: string
   styleTemplate: StyleTemplate | null | undefined
 }) {
   if (draft?.textContent) {
@@ -284,6 +286,7 @@ function getNodeStyleContent({
       html: builderEditableTemplateNodeHtml(
         renderTemplateTextContent(draft.textContent, withDisplayName(node)),
         recipeAccent ?? getTemplateAccent(styleTemplate),
+        shapeKey,
       ),
     }
   }
@@ -298,6 +301,7 @@ function getNodeStyleContent({
           withDisplayName(node),
         ),
         recipeAccent ?? getTemplateAccent(styleTemplate),
+        shapeKey,
       ),
     }
   }
@@ -314,11 +318,13 @@ function getNodeStyleContent({
 }
 
 function getGroupLabelContent({
+  category,
   draft,
   label,
   node,
   recipeAccent,
 }: {
+  category?: string
   draft: RecipeStyleDraft | null
   label: string
   node: GeneratedPreviewNode
@@ -332,7 +338,7 @@ function getGroupLabelContent({
           renderTemplateTextContent(textContent, withDisplayName(node)),
           recipeAccent,
         )
-      : builderPreviewGroupLabelHtml(label, recipeAccent),
+      : builderPreviewGroupLabelHtml(label, recipeAccent, category),
     lexicalJson: stringifyTemplateTextContent(textContent),
   }
 }
@@ -540,7 +546,9 @@ export function getGenerationPreviewCanvasGraph(
       const recipeAccent =
         getDraftAccent(recipeDraft) ?? getRecipeAccent(recipe, recipeModel)
       const label = node.displayName || node.label || ''
+      const category = recipeModel?.alias || recipeModel?.displayName || undefined
       const labelContent = getGroupLabelContent({
+        category,
         draft: recipeDraft,
         label,
         node,
@@ -582,15 +590,15 @@ export function getGenerationPreviewCanvasGraph(
       const styleTemplate = node.styleTemplateId
         ? styleTemplatesById.get(node.styleTemplateId)
         : null
+      const styleOverrides = readStyleOverrides(recipeDraft, styleTemplate)
       const styleContent = getNodeStyleContent({
         draft: recipeDraft,
         node,
         recipeAccent,
+        shapeKey: styleOverrides?.shapeKey,
         styleTemplate,
       })
       const frame = getSizedNodeFrame(styleContent.dimensions)
-
-      const styleOverrides = readStyleOverrides(recipeDraft, styleTemplate)
 
       modelNodes.push({
         id: node.id,

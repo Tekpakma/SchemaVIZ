@@ -82,28 +82,47 @@ export function builderEditableNodeHtml(
 
 /**
  * HTML for editable template preview nodes with custom text content.
+ * Non-default shapes (pill, hexagon, server, folder, cylinder, etc.) carry
+ * their own geometric outline and border color, so skip the rectangular top
+ * accent bar that would clip curved or angled silhouettes.
  */
 export function builderEditableTemplateNodeHtml(
   textContentHtml: string,
   accent?: string,
+  shapeKey?: string,
 ) {
+  const isCustomShape = Boolean(
+    shapeKey && shapeKey !== 'default' && shapeKey !== 'box',
+  )
   return `
     <div style="font-family: ${NODE_FONT}; overflow: hidden;">
-      ${editableAccentBar(accent)}
+      ${isCustomShape ? '' : editableAccentBar(accent)}
       ${textContentHtml}
     </div>
   `
 }
 
-export function builderPreviewGroupLabelHtml(label: string, accent?: string) {
-  const stripe = accent
-    ? `<div style="width: 3px; height: 12px; border-radius: 2px; background: ${accent}; opacity: 0.9;"></div>`
+export function builderPreviewGroupLabelHtml(
+  label: string,
+  accent?: string,
+  category?: string,
+) {
+  const safeAccent = accent && /^#[0-9a-f]{6}$/i.test(accent) ? accent : undefined
+  const stripe = safeAccent
+    ? `<div style="width: 3px; height: 12px; border-radius: 2px; background: ${safeAccent}; opacity: 0.95;"></div>`
+    : ''
+  const cleanCategory = category?.trim()
+  const showCategory =
+    cleanCategory && cleanCategory.toLowerCase() !== label.trim().toLowerCase()
+  const badge = showCategory
+    ? `<span style="font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: ${safeAccent ?? SCHEMA_NODE_TITLE_COLOR.light}; opacity: 0.92;">${escapeHtml(cleanCategory)}</span><span style="font-size: 9px; color: ${SCHEMA_NODE_FIELD_COLOR.light}; opacity: 0.65;">·</span>`
     : ''
 
   return `
-    <div style="font-family: ${GROUP_FONT}; padding: 8px 12px; display: flex; align-items: center; gap: 8px;">
+    <div style="font-family: ${GROUP_FONT}; padding: 8px 12px; display: flex; align-items: center; gap: 7px;">
       ${stripe}
-      <span style="font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: ${SCHEMA_NODE_TITLE_COLOR.light}; opacity: 0.85;">${escapeHtml(label)}</span>
+      ${badge}
+      <span style="font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: ${SCHEMA_NODE_TITLE_COLOR.light}; opacity: 0.9;">${escapeHtml(label)}</span>
     </div>
   `
 }

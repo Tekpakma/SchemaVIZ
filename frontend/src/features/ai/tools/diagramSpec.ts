@@ -26,10 +26,15 @@ import { splitModelId } from '@/features/lexical/dataReference/modelUtils'
 export const DIAGRAM_SHAPES = [
   'default',
   'server',
+  'chamfer',
   'cylinder',
   'cloud',
   'hexagon',
+  'pill',
+  'folder',
+  'stack',
   'diamond',
+  'gateway',
   'shield',
   'queue',
   'person',
@@ -149,6 +154,20 @@ const MODEL_PALETTE = [
 const SHAPE_HINTS: Array<[ReadonlySet<string>, DiagramShape]> = [
   [
     new Set([
+      'flavor',
+      'sku',
+      'spec',
+      'tier',
+      'plan',
+      'servicelevel',
+      'level',
+      'tag',
+      'badge',
+    ]),
+    'pill',
+  ],
+  [
+    new Set([
       'template',
       'document',
       'contract',
@@ -179,14 +198,16 @@ const SHAPE_HINTS: Array<[ReadonlySet<string>, DiagramShape]> = [
     new Set([
       'balancer',
       'loadbalancer',
-      'gateway',
       'router',
       'proxy',
       'switch',
-      'ingress',
       'dns',
     ]),
     'diamond',
+  ],
+  [
+    new Set(['gateway', 'ingress', 'egress', 'pipeline', 'workflow', 'endpoint']),
+    'gateway',
   ],
   [new Set(['queue', 'topic', 'stream', 'broker', 'event', 'kafka']), 'queue'],
   [
@@ -194,9 +215,14 @@ const SHAPE_HINTS: Array<[ReadonlySet<string>, DiagramShape]> = [
     'cylinder',
   ],
   [
-    new Set(['server', 'host', 'machine', 'vm', 'instance', 'compute', 'node']),
+    new Set(['server', 'host', 'machine', 'vm', 'instance']),
     'server',
   ],
+  [
+    new Set(['compute', 'node', 'appliance', 'device', 'hardware']),
+    'chamfer',
+  ],
+  [new Set(['stack', 'cluster', 'pool', 'replica', 'deployment']), 'stack'],
   [new Set(['network', 'subnet', 'vpc', 'vlan', 'cidr', 'segment']), 'network'],
   [
     new Set([
@@ -228,14 +254,23 @@ const SHAPE_HINTS: Array<[ReadonlySet<string>, DiagramShape]> = [
   [
     new Set([
       'application',
-      'service',
       'app',
+      'landscape',
+      'module',
+      'package',
+      'workspace',
+      'namespace',
+    ]),
+    'folder',
+  ],
+  [
+    new Set([
+      'service',
       'api',
       'component',
-      'module',
       'system',
-      'deployment',
       'microservice',
+      'worker',
     ]),
     'hexagon',
   ],
@@ -334,16 +369,21 @@ export function resolveModelStyle(
 
 const SHAPE_SIZES: Record<DiagramShape, { width: number; height: number }> = {
   default: { width: 220, height: 120 },
-  server: { width: 200, height: 130 },
+  server: { width: 220, height: 110 },
+  chamfer: { width: 220, height: 100 },
   cylinder: { width: 190, height: 140 },
   cloud: { width: 230, height: 130 },
-  hexagon: { width: 240, height: 120 },
+  hexagon: { width: 240, height: 110 },
+  pill: { width: 220, height: 84 },
+  folder: { width: 230, height: 110 },
+  stack: { width: 230, height: 110 },
   diamond: { width: 260, height: 160 },
+  gateway: { width: 245, height: 100 },
   shield: { width: 200, height: 140 },
   queue: { width: 230, height: 110 },
   person: { width: 190, height: 150 },
   document: { width: 210, height: 130 },
-  network: { width: 230, height: 120 },
+  network: { width: 230, height: 110 },
 }
 
 const FIELD_LINE_HEIGHT = 16
