@@ -426,6 +426,33 @@ class QueryNeighborhoodViewTests(APITestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    def test_records_skips_foreign_keys_to_restricted_models_when_select_fields_omitted(
+        self,
+    ):
+        from infrastructure.models import CloudProvider, Region
+
+        provider = CloudProvider.objects.create(name="GCP", slug="gcp")
+        Region.objects.create(name="eu-west", code="eu-west", provider=provider)
+        set_registry_entry("infrastructure.region", status="enabled")
+        set_registry_entry("infrastructure.cloudprovider", status="disabled")
+
+        response = self.client.post(
+            RECORDS_URL,
+            {
+                "appLabel": "infrastructure",
+                "modelName": "region",
+                "page": 1,
+                "pageSize": 10,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        results = response.json()["results"]
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["fields"]["name"], "eu-west")
+        self.assertNotIn("provider", results[0]["fields"])
+
 
 class QueryRouteRemovalTests(APITestCase):
     def test_legacy_get_routes_are_unresolved(self):

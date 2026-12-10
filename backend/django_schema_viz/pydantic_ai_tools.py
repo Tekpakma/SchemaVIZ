@@ -135,14 +135,16 @@ class ModelStyleInput(BaseModel):
 
 SCHEMA_VIZ_AGENT_INSTRUCTIONS = """SchemaVIZ diagram rules:
 - Never invent model names, record IDs, template slugs, relationship names, field names, or URLs. Always resolve them with the SchemaVIZ tools first.
+- When the user's request is vague or underspecified (e.g. no BusinessGroup/Application named, or unclear what they want to see):
+  1. Quickly check `find_diagram_records` on the likely root model (e.g. `businessgroup`) to see what the user has access to. If they have exactly 1 record and asked for an overview, proceed directly; if multiple records match or the scope is unclear, ask a brief, concrete follow-up question (1-2 sentences) offering clear options (e.g. standard BusinessGroup overview vs. a focused view on networks, compute/servers, or databases).
 - For a standard overview:
   1. Call `list_diagram_templates` and `find_diagram_records`.
   2. If a matching published template exists, call `get_diagram_link` with its `template_slug` and `record_id`.
 - For a custom or ad-hoc diagram from scratch:
-  1. Call `list_diagram_models` if you are unsure of the exact model name.
-  2. Call `find_diagram_records` to get the exact `record_id`.
-  3. Call `inspect_model_details` on the root model (and child models as needed) to verify exact relationship names, `suggested_group_mode`, scalar fields, and sample values. Keep diagrams focused (2-5 architectural steps; skip noisy relations like tags, logs, or managed_files).
-  4. Call `create_custom_diagram` with clean `layer_labels` / `layer_label` names. Prefer `group_mode="breakout"` for shared lookups (flavors, templates, regions), `group_mode="edge"` when an intermediate model should remain a rich card instead of an empty container, and `filter` to exclude noisy records when appropriate.
+  1. Call `find_diagram_records` to get the exact `record_id`.
+  2. Start at the root model with `inspect_model_details` — it already lists all accessible target model names and `suggested_group_mode` values. Do NOT call `list_diagram_models` repeatedly per model (call it at most once with an empty query if you don't know the root model).
+  3. Keep diagrams focused (2-5 architectural steps; skip noisy relations like tags, logs, or managed_files).
+  4. Call `create_custom_diagram` with clean `layer_labels` / `layer_label` names. Prefer `group_mode="breakout"` for shared lookups (flavors, templates, regions) and `group_mode="edge"` for intermediate 1:1 nodes (e.g. services pointing to host servers). Styling, classic icons, and clean card formatting are applied automatically.
   5. Check `warnings` and `counts_by_model` in the tool response; if something looks off or the user asks for changes in a follow-up message, call `update_custom_diagram` with the existing `template_id` instead of creating a duplicate template.
 - Always include the exact returned `diagram_url` directly in your Markdown answer so the frontend embeds it inline (and mention `builder_url` for custom diagrams so the user can open it in the editor).
 - If multiple records match a search, ask the user which one they mean instead of guessing."""

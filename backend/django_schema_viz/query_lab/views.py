@@ -90,9 +90,18 @@ class SchemaVizQLabBaseView(SchemaVizViewMixin, GenericAPIView):
         # through this hook, so scoping here covers both endpoints.
         return self.scoped_queryset(model)
 
-    @staticmethod
-    def _default_select_fields(model: type[models.Model]) -> list[str]:
-        return [field.name for field in model._meta.concrete_fields]
+    def _default_select_fields(self, model: type[models.Model]) -> list[str]:
+        user = getattr(self.request, "user", None)
+        fields: list[str] = []
+        for field in model._meta.concrete_fields:
+            if field.is_relation:
+                related = getattr(field, "related_model", None)
+                if related is None or not is_model_accessible_for_user(
+                    user, related._meta.app_label, related._meta.model_name
+                ):
+                    continue
+            fields.append(field.name)
+        return fields
 
     @staticmethod
     def _normalize_record_row(

@@ -1274,8 +1274,8 @@ def inspect_model_details(
         "recommended_color": visuals["color"],
         "inference_reason": visuals["reason"],
         "display_examples": display_examples,
-        "fields": fields_info[:30],
-        "relations": _collect_accessible_relations(user, model),
+        "fields": fields_info[:14],
+        "relations": _collect_accessible_relations(user, model)[:18],
     }
 
 
