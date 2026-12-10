@@ -7,21 +7,26 @@ Every model and record read goes through both the QLab model registry
 (``scope_model_queryset``), so agents enforce the same boundaries as the
 REST API without coupling django-schema-viz to any agent framework.
 
-Visual quality for AI-created diagrams is handled deterministically here:
-the LLM supplies only the domain graph (which models and relationships to
-include), while this module applies semantic colors, clean compact cards,
-single-line group headers, max-2-level nesting, automatic reference edges,
-and data-aware field selection (skipping empty or ``"unknown"`` fields).
+Visual quality for AI-created diagrams is handled cleanly here with smart
+defaults AND full opt-in control: agents can pass just the domain graph
+(models + relationships) or refine ``group_mode``, ``filter``, ``styles``
+(shape, color, title/subtitle fields), ``layout_direction``, ``edge_labels``,
+and ``layer_labels``.
 """
 
+from __future__ import annotations
+
+import re
 import uuid
 from typing import Any
 from urllib.parse import quote
 
 from asgiref.sync import sync_to_async
 from django.apps import apps
+from django.core.exceptions import FieldDoesNotExist
 from django.db import models
 from django.db import transaction
+from django.db.models import Max
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import slugify
@@ -29,20 +34,66 @@ from django.utils.text import slugify
 from .models import GenerationTemplate
 from .models import GenerationTemplateVersion
 from .record_scope import scope_model_queryset
+from .utils.generation_definition import GROUP_MODE_BREAKOUT
+from .utils.generation_definition import GROUP_MODE_GROUP
+from .utils.generation_definition import GROUP_MODE_NONE
+from .utils.generation_definition import GROUP_MODE_REFERENCE
 from .utils.generation_definition import build_model_ref
 from .utils.generation_definition import normalize_generation_definition
 from .utils.generation_definition import validate_generation_definition
 from .utils.generation_engine import GenerationEngine
 from .utils.generation_steps import GenerationStepValidationError
 from .utils.generation_steps import resolve_related_model
+from .utils.generation_steps import validate_step_filter
+from .utils.qlab_access import get_accessible_models_for_user
 from .utils.qlab_access import is_model_accessible_for_user
 
 DEFAULT_MAX_TEMPLATES = 25
 DEFAULT_MAX_RECORDS = 20
+DEFAULT_MAX_MODELS = 50
 MAX_CUSTOM_STEPS = 12
 _MAX_SEARCH_FIELDS = 8
 _MAX_CARD_SUBTITLE_FIELDS = 3
-_SENSITIVE_FIELD_MARKERS = ("password", "passwd", "secret", "token", "key", "hash")
+_MAX_EXPLICIT_SUBTITLE_FIELDS = 4
+_MAX_SAMPLE_VALUES = 3
+_LARGE_DIAGRAM_WARNING_THRESHOLD = 60
+
+DIAGRAM_SHAPES: tuple[str, ...] = (
+    "default",
+    "server",
+    "cylinder",
+    "cloud",
+    "hexagon",
+    "diamond",
+    "shield",
+    "queue",
+    "person",
+    "document",
+    "network",
+)
+LAYOUT_DIRECTIONS: tuple[str, ...] = ("LR", "RL", "TB", "BT")
+EDGE_LABEL_MODES: tuple[str, ...] = ("auto", "none", "all")
+STEP_GROUP_MODES: tuple[str, ...] = (
+    "auto",
+    "group",
+    "edge",
+    "none",
+    "breakout",
+    "reference",
+)
+
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+_TRIVIAL_VERSION_RE = re.compile(r"^[01]$")
+
+_SENSITIVE_FIELD_MARKERS = (
+    "password",
+    "passwd",
+    "masterpw",
+    "secret",
+    "token",
+    "key",
+    "hash",
+)
 _NOISY_RELATION_MARKERS = (
     "tag",
     "managed_file",
@@ -81,37 +132,202 @@ _DISPLAY_FIELD_PRIORITY = (
     "state",
     "status",
     "type",
+    "env_type",
+    "subnet_type",
     "usage_type",
+    "instance_type",
     "instance_number",
+    "cpu",
+    "vcpus",
+    "vcpu",
+    "ram",
+    "memory",
+    "hostname",
+    "ip_address",
+    "ip",
     "address_range",
+    "cidr_block",
     "cidr",
     "os_version",
+    "os_family",
+    "code",
+    "location",
     "business_criticality",
     "network_type",
+    "protocol",
+    "port_range",
+    "severity",
     "short_name",
     "kind",
-    "version",
     "environment",
     "tier",
     "role",
+    "version",
     "description",
 )
+_FIELD_DISPLAY_HINTS: dict[str, tuple[str, str]] = {
+    "cpu": ("", " vCPU"),
+    "vcpus": ("", " vCPU"),
+    "vcpu": ("", " vCPU"),
+    "cores": ("", " cores"),
+    "ram": ("", " MB RAM"),
+    "memory": ("", " MB"),
+    "memory_mb": ("", " MB"),
+    "disk": ("", " GB"),
+    "disk_gb": ("", " GB"),
+    "port": ("port ", ""),
+    "version": ("v", ""),
+}
 _UNINFORMATIVE_VALUES = {"", "none", "null", "unknown", "n/a", "-", "not_enabled"}
 
-# Domain-aligned accent colors that remain legible in both light and dark themes.
-_SEMANTIC_PALETTE: tuple[tuple[tuple[str, ...], str], ...] = (
-    (("businessgroup", "company", "tenant", "contract", "customer", "org"), "#E20074"),
-    (("application", "landscape", "app"), "#8B5CF6"),
-    (("service", "api", "worker", "microservice"), "#10B981"),
-    (("server", "host", "vm", "compute", "machine", "node"), "#F59E0B"),
-    (("stack", "cluster", "cloud", "provider", "region", "zone"), "#06B6D4"),
-    (("load_balancer", "balancer", "gateway", "proxy", "vip", "ingress"), "#EC4899"),
-    (("subnet", "cidr", "ip", "vlan"), "#84CC16"),
-    (("network", "vpc", "dns", "port"), "#14B8A6"),
-    (("database", "db", "storage", "disk", "volume", "backup", "cache"), "#3B82F6"),
-    (("flavor", "level", "template", "type"), "#64748B"),
+# Domain-aligned accent colors matched strictly against model_name tokens
+# (never app_label, so e.g. "configdb.flavor" won't match "db").
+_SEMANTIC_PALETTE: tuple[tuple[frozenset[str], str], ...] = (
+    (
+        frozenset(
+            {
+                "businessgroup",
+                "company",
+                "tenant",
+                "contract",
+                "customer",
+                "org",
+                "organization",
+            }
+        ),
+        "#E20074",
+    ),
+    (frozenset({"application", "landscape", "app"}), "#8B5CF6"),
+    (
+        frozenset({"load_balancer", "loadbalancer", "balancer", "gateway", "proxy", "vip", "ingress", "router"}),
+        "#EC4899",
+    ),
+    (
+        frozenset({"flavor", "servertemplate", "template", "image", "servicelevel", "level"}),
+        "#64748B",
+    ),
+    (frozenset({"service", "api", "worker", "microservice", "component"}), "#10B981"),
+    (frozenset({"server", "host", "vm", "compute", "machine", "node", "instance"}), "#F59E0B"),
+    (
+        frozenset({"stack", "cluster", "cloud", "provider", "cloudprovider", "region", "zone", "environment", "env"}),
+        "#06B6D4",
+    ),
+    (frozenset({"subnet", "cidr", "ip", "vlan"}), "#84CC16"),
+    (frozenset({"network", "vpc", "dns", "port", "nw"}), "#14B8A6"),
+    (
+        frozenset({"security", "firewall", "shield", "rule", "policy", "secret", "certificate", "waf", "alert"}),
+        "#EF4444",
+    ),
+    (
+        frozenset({"database", "db", "storage", "disk", "volume", "backup", "cache", "bucket"}),
+        "#3B82F6",
+    ),
+    (frozenset({"type"}), "#64748B"),
 )
 _FALLBACK_COLORS = ("#8B5CF6", "#10B981", "#F59E0B", "#06B6D4", "#EC4899", "#3B82F6")
+
+# Auto-selected shapes that keep a clean interior for card text.
+# All 11 DIAGRAM_SHAPES remain selectable explicitly via ``styles``.
+_AUTO_SHAPE_HINTS: tuple[tuple[frozenset[str], str], ...] = (
+    (
+        frozenset(
+            {
+                "template",
+                "servertemplate",
+                "document",
+                "contract",
+                "config",
+                "configuration",
+                "manifest",
+                "report",
+                "license",
+                "runbook",
+            }
+        ),
+        "document",
+    ),
+    (
+        frozenset(
+            {"security", "firewall", "acl", "certificate", "secret", "waf", "policy"}
+        ),
+        "shield",
+    ),
+    (
+        frozenset(
+            {"balancer", "loadbalancer", "gateway", "router", "proxy", "ingress", "vip"}
+        ),
+        "diamond",
+    ),
+    (frozenset({"queue", "topic", "stream", "broker", "event", "kafka"}), "queue"),
+    (
+        frozenset({"database", "db", "storage", "bucket", "volume", "disk", "cache"}),
+        "cylinder",
+    ),
+    (frozenset({"network", "subnet", "vpc", "vlan", "cidr", "segment"}), "network"),
+    (
+        frozenset(
+            {"cloud", "provider", "cloudprovider", "region", "zone", "datacenter", "site"}
+        ),
+        "cloud",
+    ),
+)
+
+_SHAPE_MIN_SIZES: dict[str, tuple[int, int]] = {
+    "default": (195, 60),
+    "server": (215, 128),
+    "cylinder": (205, 118),
+    "cloud": (235, 118),
+    "hexagon": (235, 108),
+    "diamond": (255, 148),
+    "shield": (210, 126),
+    "queue": (230, 102),
+    "person": (200, 138),
+    "document": (215, 112),
+    "network": (215, 80),
+}
+
+_LOOKUP_MODEL_WORDS = frozenset(
+    {
+        "flavor",
+        "template",
+        "servertemplate",
+        "image",
+        "region",
+        "zone",
+        "provider",
+        "cloudprovider",
+        "servicelevel",
+        "level",
+        "os",
+        "owner",
+        "user",
+        "database_type",
+    }
+)
+
+
+def _extract_model_name(model_ref: str) -> str:
+    return model_ref.split(".", 1)[-1].strip()
+
+
+def _model_name_words(model_ref: str) -> list[str]:
+    model_name = _extract_model_name(model_ref)
+    if not model_name:
+        return []
+    snake = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", model_name)
+    snake = re.sub(r"[-\s]+", "_", snake).lower()
+    raw_words = [part for part in snake.split("_") if part]
+    tokens: list[str] = []
+    compact = model_name.lower()
+    if compact:
+        tokens.append(compact)
+    if snake and snake != compact:
+        tokens.append(snake)
+    for word in raw_words:
+        tokens.append(word)
+        if word.endswith("s") and len(word) > 2:
+            tokens.append(word[:-1])
+    return tokens
 
 
 def _human_label(model_name: str) -> str:
@@ -126,12 +342,45 @@ def _human_label(model_name: str) -> str:
     return cleaned.title() if cleaned.islower() else cleaned
 
 
+def _default_layer_label(
+    model_cls: type[models.Model] | None,
+    step_label: str | None,
+    *,
+    is_root: bool,
+) -> str:
+    if step_label and step_label.strip():
+        return step_label.strip()
+    if model_cls is None:
+        return "Layer"
+    raw = (
+        str(model_cls._meta.verbose_name)
+        if is_root
+        else str(model_cls._meta.verbose_name_plural)
+    )
+    cleaned = raw.strip()
+    if not cleaned:
+        return _human_label(model_cls.__name__)
+    return cleaned.title() if cleaned.islower() else cleaned
+
+
 def _semantic_color(model_ref: str, index: int = 0) -> str:
-    lower = model_ref.lower()
+    tokens = set(_model_name_words(model_ref))
     for keywords, color in _SEMANTIC_PALETTE:
-        if any(word in lower for word in keywords):
+        if tokens & keywords:
             return color
     return _FALLBACK_COLORS[index % len(_FALLBACK_COLORS)]
+
+
+def _guess_shape(model_ref: str) -> str:
+    tokens = set(_model_name_words(model_ref))
+    for keywords, shape in _AUTO_SHAPE_HINTS:
+        if tokens & keywords:
+            return shape
+    return "default"
+
+
+def _is_lookup_model(model_ref: str) -> bool:
+    return bool(set(_model_name_words(model_ref)) & _LOOKUP_MODEL_WORDS)
 
 
 def _searchable_text_fields(model: type[models.Model]) -> list[str]:
@@ -173,6 +422,19 @@ def _resolve_accessible_model(
     return model, None
 
 
+def _is_forward_single_relation(parent_model: type[models.Model], relationship: str) -> bool:
+    try:
+        field = parent_model._meta.get_field(relationship)
+    except FieldDoesNotExist:
+        return False
+    return bool(
+        not field.auto_created
+        and getattr(field, "is_relation", False)
+        and not getattr(field, "many_to_many", False)
+        and not getattr(field, "one_to_many", False)
+    )
+
+
 def _lexical_paragraph(children: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "type": "paragraph",
@@ -184,7 +446,9 @@ def _lexical_paragraph(children: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _lexical_text(value: str, *, bold: bool = False, style: str | None = None) -> dict[str, Any]:
+def _lexical_text(
+    value: str, *, bold: bool = False, style: str | None = None
+) -> dict[str, Any]:
     node: dict[str, Any] = {
         "type": "text",
         "text": value,
@@ -198,7 +462,9 @@ def _lexical_text(value: str, *, bold: bool = False, style: str | None = None) -
     return node
 
 
-def _lexical_data_ref(path: str, *, styles: dict[str, str] | None = None) -> dict[str, Any]:
+def _lexical_data_ref(
+    path: str, *, styles: dict[str, str] | None = None
+) -> dict[str, Any]:
     return {
         "type": "data-reference",
         "path": path,
@@ -213,7 +479,9 @@ def _card_style_draft(
     color: str,
     title_field: str,
     subtitle_fields: list[str],
+    shape: str = "default",
 ) -> dict[str, Any]:
+    resolved_shape = shape if shape in DIAGRAM_SHAPES else "default"
     children: list[dict[str, Any]] = [
         _lexical_paragraph(
             [
@@ -236,11 +504,25 @@ def _card_style_draft(
     if subtitle_fields:
         sub_children: list[dict[str, Any]] = []
         muted = {"fontSize": "10px", "color": "#9ca3af"}
+        muted_css = "font-size: 10px; color: #9ca3af;"
         for idx, field_name in enumerate(subtitle_fields):
             if idx > 0:
-                sub_children.append(_lexical_text(" · ", style="font-size: 10px; color: #6b7280;"))
+                sub_children.append(
+                    _lexical_text(" · ", style="font-size: 10px; color: #6b7280;")
+                )
+            prefix, suffix = _FIELD_DISPLAY_HINTS.get(field_name.lower(), ("", ""))
+            if prefix:
+                sub_children.append(_lexical_text(prefix, style=muted_css))
             sub_children.append(_lexical_data_ref(field_name, styles=muted))
+            if suffix:
+                sub_children.append(_lexical_text(suffix, style=muted_css))
         children.append(_lexical_paragraph(sub_children))
+
+    min_w, min_h = _SHAPE_MIN_SIZES.get(resolved_shape, (195, 60))
+    base_w = 215 if len(subtitle_fields) >= 2 else 195
+    base_h = 76 if subtitle_fields else 60
+    width = max(min_w, base_w)
+    height = max(min_h, base_h)
 
     return {
         "sourceTemplateId": None,
@@ -258,11 +540,11 @@ def _card_style_draft(
         },
         "visualStyles": {},
         "dimensions": {
-            "width": 210 if len(subtitle_fields) >= 2 else 195,
-            "height": 76 if subtitle_fields else 60,
+            "width": width,
+            "height": height,
         },
         "typeSpecificData": {
-            "shapeKey": "default",
+            "shapeKey": resolved_shape,
             "accent": color,
             "borderColor": color,
         },
@@ -285,6 +567,17 @@ def _group_style_draft(*, label: str, color: str) -> dict[str, Any]:
     }
 
 
+def _is_informative_sample_value(field_name: str, raw: Any) -> bool:
+    if raw is None or isinstance(raw, (dict, list, bool)):
+        return False
+    text = str(raw).strip()
+    if not text or text.lower() in _UNINFORMATIVE_VALUES or len(text) > 40:
+        return False
+    if field_name.lower() == "version" and _TRIVIAL_VERSION_RE.match(text):
+        return False
+    return True
+
+
 def _pick_live_subtitle_fields(
     model: type[models.Model],
     sample_nodes: list[Any],
@@ -303,7 +596,17 @@ def _pick_live_subtitle_fields(
             continue
         if any(marker in lower for marker in _SENSITIVE_FIELD_MARKERS):
             continue
-        if isinstance(field, (models.CharField, models.TextField, models.IntegerField, models.BooleanField)):
+        if isinstance(
+            field,
+            (
+                models.CharField,
+                models.TextField,
+                models.IntegerField,
+                models.FloatField,
+                models.DecimalField,
+                models.GenericIPAddressField,
+            ),
+        ):
             scalar_names.add(field.name)
 
     ordered_candidates = [f for f in _DISPLAY_FIELD_PRIORITY if f in scalar_names]
@@ -315,21 +618,94 @@ def _pick_live_subtitle_fields(
 
     informative: list[str] = []
     for field_name in ordered_candidates:
-        has_good_value = False
-        for node in sample_nodes:
-            raw = (node.fields or {}).get(field_name)
-            if raw is None or isinstance(raw, (dict, list)):
-                continue
-            text = str(raw).strip()
-            if text and text.lower() not in _UNINFORMATIVE_VALUES and len(text) <= 40:
-                has_good_value = True
-                break
+        has_good_value = any(
+            _is_informative_sample_value(field_name, (node.fields or {}).get(field_name))
+            for node in sample_nodes
+        )
         if has_good_value:
             informative.append(field_name)
             if len(informative) >= _MAX_CARD_SUBTITLE_FIELDS:
                 break
 
     return informative
+
+
+def _pick_live_title_field(
+    model: type[models.Model] | None,
+    sample_nodes: list[Any],
+    subtitle_fields: list[str],
+) -> str:
+    if model is None:
+        return "$display"
+
+    concrete_names = {f.name for f in model._meta.concrete_fields if not f.is_relation}
+    preferred = (
+        "name"
+        if "name" in concrete_names
+        else ("hostname" if "hostname" in concrete_names else "$display")
+    )
+    if preferred == "$display":
+        return "$display"
+
+    # If the model has no informative subtitle fields but __str__ carries
+    # richer human-readable details (e.g. "e2-standard-4 - 4vCPU, 16 GB"),
+    # use "$display" so the card isn't bare.
+    if not subtitle_fields and sample_nodes:
+        for node in sample_nodes:
+            name_val = str((node.fields or {}).get(preferred) or "").strip()
+            display_val = str(getattr(node, "display_name", "") or "").strip()
+            if (
+                name_val
+                and display_val
+                and display_val != name_val
+                and len(display_val) <= 48
+            ):
+                return "$display"
+
+    return preferred
+
+
+def list_accessible_models(
+    user,
+    *,
+    app_label: str | None = None,
+    query: str = "",
+    limit: int = DEFAULT_MAX_MODELS,
+) -> dict[str, Any]:
+    """List QLab-enabled Django models accessible to *user*."""
+    bounded_limit = max(1, min(limit, 200))
+    needle = query.strip().lower()
+    entries: list[dict[str, Any]] = []
+
+    for app_config, model in get_accessible_models_for_user(user, app_label=app_label):
+        model_id = build_model_ref(model)
+        verbose_name = str(model._meta.verbose_name)
+        verbose_name_plural = str(model._meta.verbose_name_plural)
+        if needle:
+            haystack = (
+                f"{model_id} {verbose_name} {verbose_name_plural} {app_config.label}"
+            ).lower()
+            if needle not in haystack:
+                continue
+
+        entries.append(
+            {
+                "model_id": model_id,
+                "app_label": app_config.label,
+                "model_name": model.__name__,
+                "verbose_name": verbose_name,
+                "verbose_name_plural": verbose_name_plural,
+                "recommended_shape": _guess_shape(model_id),
+                "recommended_color": _semantic_color(model_id),
+            }
+        )
+        if len(entries) >= bounded_limit:
+            break
+
+    return {
+        "count": len(entries),
+        "models": entries,
+    }
 
 
 def list_published_templates(
@@ -389,7 +765,8 @@ def find_records(
         for field_name in _searchable_text_fields(model):
             text_filter |= Q(**{f"{field_name}__icontains": cleaned_query})
         if cleaned_query.isdigit() and isinstance(
-            model._meta.pk, (models.AutoField, models.BigAutoField, models.IntegerField)
+            model._meta.pk,
+            (models.AutoField, models.BigAutoField, models.IntegerField),
         ):
             text_filter |= Q(pk=int(cleaned_query))
         if not text_filter:
@@ -417,26 +794,9 @@ def find_records(
     }
 
 
-def inspect_model_relations(
-    user,
-    model_ref: str,
-    *,
-    default_app_label: str | None = None,
-) -> dict[str, Any]:
-    """
-    List accessible relationships on *model_ref* that can be traversed in
-    ``create_custom_diagram``. Core architectural relations come first; noisy
-    utility relations (tags, logs, managed files) are sorted last.
-    """
-    model, error = _resolve_accessible_model(
-        user,
-        model_ref,
-        default_app_label=default_app_label,
-    )
-    if error or model is None:
-        return {"error": error or "Model unavailable.", "relations": []}
-
-    canonical = build_model_ref(model)
+def _collect_accessible_relations(
+    user, model: type[models.Model]
+) -> list[dict[str, Any]]:
     relations: list[dict[str, Any]] = []
     seen: set[str] = set()
 
@@ -465,12 +825,22 @@ def inspect_model_relations(
 
         lower = rel_name.lower()
         is_noisy = any(marker in lower for marker in _NOISY_RELATION_MARKERS)
+        target_ref = build_model_ref(related)
+        is_many = bool(
+            getattr(field, "many_to_many", False)
+            or getattr(field, "one_to_many", False)
+        )
         relations.append(
             {
                 "relationship": rel_name,
-                "target_model": build_model_ref(related),
+                "target_model": target_ref,
                 "direction": direction,
-                "many": bool(getattr(field, "many_to_many", False) or getattr(field, "one_to_many", False)),
+                "many": is_many,
+                "suggested_group_mode": (
+                    "breakout"
+                    if direction == "forward" and not is_many and _is_lookup_model(target_ref)
+                    else ("group" if is_many else "edge")
+                ),
                 "_noisy": is_noisy,
             }
         )
@@ -479,9 +849,125 @@ def inspect_model_relations(
     for rel in relations:
         rel.pop("_noisy", None)
 
+    return relations[:30]
+
+
+def inspect_model_relations(
+    user,
+    model_ref: str,
+    *,
+    default_app_label: str | None = None,
+) -> dict[str, Any]:
+    """
+    List accessible relationships on *model_ref* that can be traversed in
+    ``create_custom_diagram``. Core architectural relations come first; noisy
+    utility relations (tags, logs, managed files) are sorted last.
+    """
+    model, error = _resolve_accessible_model(
+        user,
+        model_ref,
+        default_app_label=default_app_label,
+    )
+    if error or model is None:
+        return {"error": error or "Model unavailable.", "relations": []}
+
+    return {
+        "model": build_model_ref(model),
+        "relations": _collect_accessible_relations(user, model),
+    }
+
+
+def inspect_model_details(
+    user,
+    model_ref: str,
+    *,
+    default_app_label: str | None = None,
+    include_sample_values: bool = True,
+) -> dict[str, Any]:
+    """
+    Return accessible relationships AND safe scalar fields (with optional
+    choices and user-scoped sample values) for *model_ref*.
+
+    Agents should prefer this over ``inspect_model_relations`` when choosing
+    card subtitle fields, filters, or grouping strategies.
+    """
+    model, error = _resolve_accessible_model(
+        user,
+        model_ref,
+        default_app_label=default_app_label,
+    )
+    if error or model is None:
+        return {"error": error or "Model unavailable.", "fields": [], "relations": []}
+
+    canonical = build_model_ref(model)
+    sample_rows: list[models.Model] = []
+    if include_sample_values:
+        sample_rows = list(scope_model_queryset(model, user)[:15])
+
+    fields_info: list[dict[str, Any]] = []
+    priority_index = {name: idx for idx, name in enumerate(_DISPLAY_FIELD_PRIORITY)}
+
+    for field in model._meta.concrete_fields:
+        if field.is_relation:
+            continue
+        lower = field.name.lower()
+        if any(marker in lower for marker in _SENSITIVE_FIELD_MARKERS):
+            continue
+        if isinstance(field, (models.BinaryField, models.FileField, models.ImageField)):
+            continue
+
+        entry: dict[str, Any] = {
+            "name": field.name,
+            "type": field.get_internal_type(),
+        }
+        raw_choices = getattr(field, "choices", None)
+        if raw_choices:
+            choices: list[str] = []
+            for item in raw_choices:
+                if isinstance(item, (tuple, list)) and item:
+                    choices.append(str(item[0]))
+                if len(choices) >= 12:
+                    break
+            if choices:
+                entry["choices"] = choices
+
+        if include_sample_values and sample_rows:
+            samples: list[str] = []
+            seen_samples: set[str] = set()
+            for row in sample_rows:
+                val = getattr(row, field.name, None)
+                if val is None or isinstance(val, (dict, list)):
+                    continue
+                text = str(val).strip()
+                if not text or text in seen_samples:
+                    continue
+                seen_samples.add(text)
+                samples.append(text[:50])
+                if len(samples) >= _MAX_SAMPLE_VALUES:
+                    break
+            if samples:
+                entry["sample_values"] = samples
+
+        fields_info.append(entry)
+
+    fields_info.sort(
+        key=lambda f: (
+            0 if f["name"] in ("name", "hostname", "title") else 1,
+            priority_index.get(f["name"], 999),
+            f["name"],
+        )
+    )
+
+    display_examples = [str(row)[:60] for row in sample_rows[:3]]
     return {
         "model": canonical,
-        "relations": relations[:30],
+        "verbose_name": str(model._meta.verbose_name),
+        "verbose_name_plural": str(model._meta.verbose_name_plural),
+        "recommended_shape": _guess_shape(canonical),
+        "recommended_color": _semantic_color(canonical),
+        "display_examples": display_examples,
+        "fields": fields_info[:30],
+        "relations": _collect_accessible_relations(user, model),
     }
 
 
@@ -537,13 +1023,14 @@ def build_verified_diagram_link(
     }
 
 
-def _unique_template_name(user, base_name: str) -> str:
+def _unique_template_name(
+    user, base_name: str, *, exclude_template_id: Any = None
+) -> str:
     candidate = base_name.strip()[:180] or "Custom Diagram"
-    existing = set(
-        GenerationTemplate.objects.filter(owner=user, is_global=False).values_list(
-            "name", flat=True
-        )
-    )
+    qs = GenerationTemplate.objects.filter(owner=user, is_global=False)
+    if exclude_template_id is not None:
+        qs = qs.exclude(pk=exclude_template_id)
+    existing = set(qs.values_list("name", flat=True))
     existing_lower = {name.lower() for name in existing}
     if candidate.lower() not in existing_lower:
         return candidate
@@ -552,6 +1039,594 @@ def _unique_template_name(user, base_name: str) -> str:
         if numbered.lower() not in existing_lower:
             return numbered
     return f"{candidate} ({uuid.uuid4().hex[:6]})"
+
+
+def _normalize_style_overrides(
+    user,
+    raw_styles: dict[str, dict[str, Any]] | None,
+    *,
+    default_app_label: str | None,
+) -> tuple[dict[str, dict[str, Any]], str | None]:
+    if not raw_styles:
+        return {}, None
+    if not isinstance(raw_styles, dict):
+        return {}, "styles must be an object keyed by model name."
+
+    normalized: dict[str, dict[str, Any]] = {}
+    for model_key, raw_spec in raw_styles.items():
+        if not isinstance(raw_spec, dict):
+            return {}, f"Style entry for '{model_key}' must be an object."
+        cls, err = _resolve_accessible_model(
+            user, str(model_key), default_app_label=default_app_label
+        )
+        canonical_key = build_model_ref(cls) if (not err and cls) else str(model_key).strip()
+        spec: dict[str, Any] = {}
+
+        if raw_spec.get("shape") is not None:
+            shape = str(raw_spec["shape"]).strip().lower()
+            if shape not in DIAGRAM_SHAPES:
+                return {}, (
+                    f"Unsupported shape '{shape}' for '{canonical_key}'. "
+                    f"Choose one of: {', '.join(DIAGRAM_SHAPES)}."
+                )
+            spec["shape"] = shape
+
+        if raw_spec.get("color") is not None:
+            color = str(raw_spec["color"]).strip()
+            if not _HEX_COLOR_RE.match(color):
+                return {}, f"Invalid hex color '{color}' for '{canonical_key}'. Use #rrggbb."
+            spec["color"] = color
+
+        if raw_spec.get("label") is not None:
+            lbl = str(raw_spec["label"]).strip()
+            if lbl:
+                spec["label"] = lbl
+
+        if raw_spec.get("title_field") is not None:
+            tf = str(raw_spec["title_field"]).strip()
+            if tf:
+                spec["title_field"] = tf
+
+        raw_sub = raw_spec.get("subtitle_fields")
+        if raw_sub is None and "fields" in raw_spec:
+            raw_sub = raw_spec.get("fields")
+        if raw_sub is not None:
+            if not isinstance(raw_sub, list):
+                return {}, f"subtitle_fields for '{canonical_key}' must be a list of field names."
+            cleaned_fields = [
+                str(f).strip()
+                for f in raw_sub[:_MAX_EXPLICIT_SUBTITLE_FIELDS]
+                if str(f).strip()
+            ]
+            spec["subtitle_fields"] = cleaned_fields
+
+        normalized[canonical_key.lower()] = spec
+
+    return normalized, None
+
+
+def _normalize_layer_labels(
+    user,
+    raw_layer_labels: dict[str, str] | None,
+    *,
+    default_app_label: str | None,
+) -> dict[str, str]:
+    if not isinstance(raw_layer_labels, dict):
+        return {}
+    result: dict[str, str] = {}
+    for key, value in raw_layer_labels.items():
+        label = str(value or "").strip()
+        if not label:
+            continue
+        raw_key = str(key).strip()
+        result[raw_key.lower()] = label
+        cls, err = _resolve_accessible_model(
+            user, raw_key, default_app_label=default_app_label
+        )
+        if not err and cls is not None:
+            result[build_model_ref(cls).lower()] = label
+    return result
+
+
+_FILTER_OP_ALIASES: dict[str, str] = {
+    "eq": "is",
+    "equals": "is",
+    "==": "is",
+    "ne": "is_not",
+    "neq": "is_not",
+    "not_equals": "is_not",
+    "!=": "is_not",
+    "contains": "icontains",
+}
+
+
+def _normalize_step_filter(raw_filter: Any) -> dict[str, Any] | None:
+    if not raw_filter:
+        return None
+    if not isinstance(raw_filter, dict):
+        return raw_filter  # Let validate_step_filter raise a clean error.
+
+    def _fix_node(node: Any) -> Any:
+        if isinstance(node, list):
+            return [_fix_node(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        updated = {k: _fix_node(v) for k, v in node.items()}
+        if "op" in updated and isinstance(updated["op"], str):
+            alias = _FILTER_OP_ALIASES.get(updated["op"].strip().lower())
+            if alias:
+                updated["op"] = alias
+        return updated
+
+    fixed = _fix_node(raw_filter)
+    # Allow LLMs to pass a single condition dict without wrapping in andOperation.
+    if (
+        isinstance(fixed, dict)
+        and "field" in fixed
+        and "op" in fixed
+        and not any(
+            k in fixed
+            for k in (
+                "andOperation",
+                "orOperation",
+                "notOperation",
+                "and_operation",
+                "or_operation",
+                "not_operation",
+            )
+        )
+    ):
+        return {"andOperation": [fixed]}
+    return fixed
+
+
+def _build_steps_definition(
+    user,
+    *,
+    root_cls: type[models.Model],
+    steps: list[dict[str, Any]],
+    root_label: str | None,
+    root_group_mode: str,
+    default_app_label: str | None,
+) -> tuple[
+    dict[str, Any] | None,
+    dict[str, type[models.Model]],
+    dict[str, str],
+    set[str],
+    set[str],
+    str | None,
+]:
+    """
+    Compile user/LLM step list into a validated generation definition.
+
+    Returns ``(definition, model_classes, step_layer_labels, auto_step_ids,
+    forward_fk_step_ids, error)``.
+    """
+    if len(steps) > MAX_CUSTOM_STEPS:
+        return (
+            None,
+            {},
+            {},
+            set(),
+            set(),
+            f"Too many steps (max {MAX_CUSTOM_STEPS}). Keep diagrams focused.",
+        )
+
+    canonical_root = build_model_ref(root_cls)
+    model_classes: dict[str, type[models.Model]] = {canonical_root: root_cls}
+    depth_by_step: dict[str, int] = {canonical_root: 0}
+    step_layer_labels: dict[str, str] = {}
+    auto_step_ids: set[str] = set()
+    forward_fk_step_ids: set[str] = set()
+
+    normalized_root_mode = (root_group_mode or "auto").strip().lower()
+    if normalized_root_mode not in ("auto", "group", "edge", "none"):
+        return (
+            None,
+            {},
+            {},
+            set(),
+            set(),
+            f"Invalid root_group_mode '{root_group_mode}'. Use 'auto', 'group', or 'edge'.",
+        )
+    if normalized_root_mode == "auto":
+        auto_step_ids.add(canonical_root)
+
+    steps_by_id: dict[str, dict[str, Any]] = {
+        canonical_root: {
+            "id": canonical_root,
+            "parentId": None,
+            "childIds": [],
+            "relationship": None,
+            "resolvedModelId": canonical_root,
+            "visibility": "visible",
+            "groupMode": (
+                GROUP_MODE_GROUP if normalized_root_mode == "group" else GROUP_MODE_NONE
+            ),
+            "styleTemplateId": None,
+            "groupTemplateId": None,
+            "label": (root_label or "").strip() or _human_label(root_cls.__name__),
+            "filter": None,
+        }
+    }
+
+    for raw_step in steps:
+        from_ref = str(raw_step.get("from_model") or "").strip()
+        relationship = str(raw_step.get("relationship") or "").strip()
+        if not from_ref or not relationship:
+            return (
+                None,
+                {},
+                {},
+                set(),
+                set(),
+                "Each step requires 'from_model' and 'relationship'.",
+            )
+
+        requested_mode = str(raw_step.get("group_mode") or "auto").strip().lower()
+        if requested_mode not in STEP_GROUP_MODES:
+            return (
+                None,
+                {},
+                {},
+                set(),
+                set(),
+                f"Invalid group_mode '{requested_mode}' for '{from_ref}.{relationship}'. "
+                f"Use one of: {', '.join(STEP_GROUP_MODES)}.",
+            )
+
+        parent_cls, parent_err = _resolve_accessible_model(
+            user, from_ref, default_app_label=default_app_label
+        )
+        if parent_err or parent_cls is None:
+            return (
+                None,
+                {},
+                {},
+                set(),
+                set(),
+                parent_err or f"Parent model '{from_ref}' is not accessible.",
+            )
+
+        parent_id = build_model_ref(parent_cls)
+        if parent_id not in steps_by_id:
+            return (
+                None,
+                {},
+                {},
+                set(),
+                set(),
+                (
+                    f"Step parent '{parent_id}' is not yet in the diagram. "
+                    "Order steps from the root outward."
+                ),
+            )
+
+        try:
+            target_cls = resolve_related_model(parent_cls, relationship, user=user)
+        except GenerationStepValidationError as exc:
+            return None, {}, {}, set(), set(), str(exc)
+
+        target_id = build_model_ref(target_cls)
+        parent_step = steps_by_id[parent_id]
+        raw_filter = _normalize_step_filter(raw_step.get("filter"))
+        if raw_filter:
+            try:
+                validate_step_filter(target_cls, raw_filter)
+            except GenerationStepValidationError as exc:
+                return (
+                    None,
+                    {},
+                    {},
+                    set(),
+                    set(),
+                    f"Invalid filter on '{target_id}': {exc}",
+                )
+
+        # If target already exists as a node, or caller explicitly requested a reference edge:
+        if target_id in steps_by_id or requested_mode == "reference":
+            ref_step_id = f"{parent_id}:{relationship}:ref"
+            if ref_step_id not in steps_by_id:
+                parent_step["childIds"].append(ref_step_id)
+                steps_by_id[ref_step_id] = {
+                    "id": ref_step_id,
+                    "parentId": parent_id,
+                    "childIds": [],
+                    "relationship": relationship,
+                    "resolvedModelId": target_id,
+                    "visibility": "visible",
+                    "groupMode": GROUP_MODE_REFERENCE,
+                    "styleTemplateId": None,
+                    "groupTemplateId": None,
+                    "label": (str(raw_step.get("label") or "").strip() or None),
+                    "filter": raw_filter or None,
+                }
+            continue
+
+        model_classes[target_id] = target_cls
+        depth_by_step[target_id] = depth_by_step[parent_id] + 1
+        parent_step["childIds"].append(target_id)
+
+        if _is_forward_single_relation(parent_cls, relationship):
+            forward_fk_step_ids.add(target_id)
+
+        if requested_mode == "auto":
+            auto_step_ids.add(target_id)
+            initial_mode = GROUP_MODE_NONE
+        elif requested_mode in ("edge", "none"):
+            initial_mode = GROUP_MODE_NONE
+        elif requested_mode == "group":
+            initial_mode = GROUP_MODE_GROUP
+        else:
+            initial_mode = GROUP_MODE_BREAKOUT
+
+        explicit_label = str(raw_step.get("label") or "").strip()
+        explicit_layer = str(raw_step.get("layer_label") or "").strip()
+        if explicit_layer:
+            step_layer_labels[target_id] = explicit_layer
+
+        steps_by_id[target_id] = {
+            "id": target_id,
+            "parentId": parent_id,
+            "childIds": [],
+            "relationship": relationship,
+            "resolvedModelId": target_id,
+            "visibility": "visible",
+            "groupMode": initial_mode,
+            "styleTemplateId": None,
+            "groupTemplateId": None,
+            "label": explicit_label or _human_label(target_cls.__name__),
+            "filter": raw_filter or None,
+        }
+
+    # Auto-breakout for lookup leaf models reached via forward FK (e.g. Server -> Flavor).
+    for step_id in list(auto_step_ids):
+        step = steps_by_id[step_id]
+        depth = depth_by_step.get(step_id, 0)
+        if (
+            depth >= 2
+            and not step["childIds"]
+            and step_id in forward_fk_step_ids
+            and _is_lookup_model(step["resolvedModelId"])
+        ):
+            step["groupMode"] = GROUP_MODE_BREAKOUT
+
+    # Max-2-level auto-grouping: root and depth-1 nodes become groups when they
+    # have non-reference, non-breakout children nested beneath them.
+    for step_id, step in steps_by_id.items():
+        if step_id not in auto_step_ids:
+            continue
+        if step["groupMode"] in (GROUP_MODE_REFERENCE, GROUP_MODE_BREAKOUT):
+            continue
+        structural_children = [
+            cid
+            for cid in step["childIds"]
+            if steps_by_id[cid]["groupMode"]
+            not in (GROUP_MODE_REFERENCE, GROUP_MODE_BREAKOUT)
+        ]
+        depth = depth_by_step.get(step_id, 2)
+        if depth in (0, 1) and structural_children:
+            step["groupMode"] = GROUP_MODE_GROUP
+
+    definition = normalize_generation_definition(
+        {"rootStepId": canonical_root, "stepsById": steps_by_id},
+        user=user,
+    )
+    try:
+        validate_generation_definition(canonical_root, definition, user=user)
+    except GenerationStepValidationError as exc:
+        return None, {}, {}, set(), set(), f"Invalid diagram definition: {exc}"
+
+    return (
+        definition,
+        model_classes,
+        step_layer_labels,
+        auto_step_ids,
+        forward_fk_step_ids,
+        None,
+    )
+
+
+def _auto_promote_shared_live_lookups(
+    *,
+    canonical_root: str,
+    definition: dict[str, Any],
+    gen_result: Any,
+    auto_step_ids: set[str],
+    forward_fk_step_ids: set[str],
+    user,
+    record_pk: str,
+) -> tuple[dict[str, Any], Any, list[str]]:
+    """
+    If an auto-styled leaf step reached via a forward FK renders the same
+    record inside 2+ different containers, promote it to ``breakout`` so the
+    shared lookup appears once with clean edges instead of being duplicated.
+    """
+    steps_by_id = definition.get("stepsById") or {}
+    candidate_steps = {
+        step_id
+        for step_id in auto_step_ids
+        if step_id in forward_fk_step_ids
+        and step_id in steps_by_id
+        and steps_by_id[step_id].get("groupMode") == GROUP_MODE_NONE
+        and not steps_by_id[step_id].get("childIds")
+    }
+    if not candidate_steps:
+        return definition, gen_result, []
+
+    occurrences_by_step: dict[str, dict[str, int]] = {}
+    for node in gen_result.nodes:
+        if not node.parent_id:
+            continue
+        for ui_id in getattr(node, "step_ui_ids", None) or ():
+            if ui_id in candidate_steps:
+                bucket = occurrences_by_step.setdefault(ui_id, {})
+                pk_key = str(node.record_pk)
+                bucket[pk_key] = bucket.get(pk_key, 0) + 1
+
+    promoted: list[str] = []
+    for step_id, pk_counts in occurrences_by_step.items():
+        if any(count >= 2 for count in pk_counts.values()):
+            steps_by_id[step_id]["groupMode"] = GROUP_MODE_BREAKOUT
+            promoted.append(step_id)
+
+    if not promoted:
+        return definition, gen_result, []
+
+    # Re-evaluate depth-1 auto groups: if a depth-1 group only had promoted
+    # breakout children left, turn it back into a rich card instead of an empty box.
+    root_step_id = definition["rootStepId"]
+    for step_id, step in steps_by_id.items():
+        if step_id == root_step_id or step_id not in auto_step_ids:
+            continue
+        if step.get("groupMode") != GROUP_MODE_GROUP:
+            continue
+        remaining_nested = [
+            cid
+            for cid in step.get("childIds", [])
+            if steps_by_id.get(cid, {}).get("groupMode")
+            not in (GROUP_MODE_REFERENCE, GROUP_MODE_BREAKOUT)
+        ]
+        if not remaining_nested:
+            step["groupMode"] = GROUP_MODE_NONE
+
+    rerun = GenerationEngine(
+        root_model=canonical_root,
+        definition=definition,
+        user=user,
+    ).execute(record_pk=record_pk)
+    notes = [
+        f"Promoted shared lookup '{step_id}' to breakout so duplicate nodes are unified."
+        for step_id in promoted
+    ]
+    return definition, rerun, notes
+
+
+def _compile_layout_and_diagnostics(
+    *,
+    canonical_root: str,
+    root_cls: type[models.Model],
+    record: models.Model,
+    definition: dict[str, Any],
+    gen_result: Any,
+    model_classes: dict[str, type[models.Model]],
+    style_overrides: dict[str, dict[str, Any]],
+    step_layer_labels: dict[str, str],
+    layer_labels: dict[str, str],
+    layout_direction: str,
+    edge_labels: str,
+    extra_notes: list[str],
+) -> tuple[dict[str, Any], dict[str, int], list[str]]:
+    nodes_by_model_lower: dict[str, list[Any]] = {}
+    counts_by_model: dict[str, int] = {}
+    steps_with_nodes: set[str] = set()
+    for node in gen_result.nodes:
+        model_key = f"{node.app_label}.{node.model_name}"
+        nodes_by_model_lower.setdefault(model_key.lower(), []).append(node)
+        counts_by_model[model_key] = counts_by_model.get(model_key, 0) + 1
+        for ui_id in getattr(node, "step_ui_ids", None) or ():
+            steps_with_nodes.add(ui_id)
+
+    root_step_id = definition["rootStepId"]
+    style_drafts: dict[str, dict[str, Any]] = {}
+    layers_payload: list[dict[str, Any]] = []
+    warnings: list[str] = list(extra_notes)
+
+    for idx, (step_id, step) in enumerate(definition["stepsById"].items()):
+        if step["groupMode"] == GROUP_MODE_REFERENCE:
+            continue
+        model_ref = step["resolvedModelId"]
+        model_cls = model_classes.get(model_ref)
+        if model_cls is None and "." in model_ref:
+            try:
+                app_l, mod_n = model_ref.split(".", 1)
+                model_cls = apps.get_model(app_l, mod_n)
+            except LookupError:
+                model_cls = None
+
+        override = style_overrides.get(model_ref.lower()) or style_overrides.get(
+            step_id.lower(), {}
+        )
+        label = (
+            override.get("label")
+            or step.get("label")
+            or (_human_label(model_cls.__name__) if model_cls else model_ref)
+        )
+        color = override.get("color") or _semantic_color(model_ref, index=idx)
+
+        resolved_layer_label = (
+            layer_labels.get(step_id.lower())
+            or layer_labels.get(model_ref.lower())
+            or step_layer_labels.get(step_id)
+            or _default_layer_label(
+                model_cls,
+                label,
+                is_root=(step_id == root_step_id),
+            )
+        )
+        layers_payload.append(
+            {
+                "id": f"layer-{step_id}",
+                "label": resolved_layer_label,
+            }
+        )
+
+        if step["groupMode"] == GROUP_MODE_GROUP:
+            style_drafts[step_id] = _group_style_draft(label=label, color=color)
+        else:
+            sample_nodes = nodes_by_model_lower.get(model_ref.lower(), [])
+            if "subtitle_fields" in override:
+                subtitle_fields = list(override["subtitle_fields"])
+            elif model_cls is not None:
+                subtitle_fields = _pick_live_subtitle_fields(model_cls, sample_nodes)
+            else:
+                subtitle_fields = []
+
+            title_field = override.get("title_field") or _pick_live_title_field(
+                model_cls, sample_nodes, subtitle_fields
+            )
+            shape = override.get("shape") or _guess_shape(model_ref)
+            style_drafts[step_id] = _card_style_draft(
+                label=label,
+                color=color,
+                title_field=title_field,
+                subtitle_fields=subtitle_fields,
+                shape=shape,
+            )
+
+        if (
+            step_id != root_step_id
+            and step_id not in steps_with_nodes
+            and model_ref.lower() not in nodes_by_model_lower
+        ):
+            warnings.append(
+                f"Step '{step_id}' ({step.get('relationship')}) matched 0 records for this record."
+            )
+
+    if len(gen_result.nodes) > _LARGE_DIAGRAM_WARNING_THRESHOLD:
+        warnings.append(
+            f"Diagram contains {len(gen_result.nodes)} nodes; consider adding a step filter "
+            "or removing detail steps to keep it readable."
+        )
+
+    record_label = str(getattr(record, "name", "") or str(record))
+    layout_settings: dict[str, Any] = {
+        "layoutAlgorithm": "Layered",
+        "layoutDirection": layout_direction,
+        "edgeLabels": edge_labels,
+        "layers": layers_payload,
+        "styleDrafts": style_drafts,
+        "examples": [
+            {
+                "id": f"ex-{root_cls._meta.model_name}-{record.pk}",
+                "label": record_label,
+                "kind": root_cls._meta.model_name,
+                "idValue": f"{root_cls._meta.app_label}:{record.pk}",
+                "isDefault": True,
+            }
+        ],
+    }
+    return layout_settings, counts_by_model, warnings
 
 
 def create_custom_diagram(
@@ -563,16 +1638,34 @@ def create_custom_diagram(
     steps: list[dict[str, Any]],
     base_url: str,
     default_app_label: str | None = None,
+    styles: dict[str, dict[str, Any]] | None = None,
+    layout_direction: str = "LR",
+    edge_labels: str = "auto",
+    layer_labels: dict[str, str] | None = None,
+    root_label: str | None = None,
+    root_group_mode: str = "auto",
 ) -> dict[str, Any]:
     """
     Build, validate, style, and publish a personal SchemaVIZ diagram from
     scratch for *user*.
 
-    Each item in *steps* only needs ``{"from_model": ..., "relationship": ...}``
-    (``to_model`` is resolved automatically from Django's schema). Grouping
-    (max 2 container levels), cross-reference edges, semantic colors, and
-    data-aware card fields are computed deterministically for visual quality.
+    Each item in *steps* needs ``{"from_model": ..., "relationship": ...}``
+    and may optionally specify ``group_mode`` (``auto|group|edge|breakout|reference``),
+    ``label``, ``layer_label``, and ``filter``. Optional *styles* overrides
+    ``shape``, ``color``, ``label``, ``title_field``, and ``subtitle_fields``
+    per model.
     """
+    direction = (layout_direction or "LR").strip().upper()
+    if direction not in LAYOUT_DIRECTIONS:
+        return {
+            "error": f"Invalid layout_direction '{layout_direction}'. Use one of: {', '.join(LAYOUT_DIRECTIONS)}."
+        }
+    edge_label_mode = (edge_labels or "auto").strip().lower()
+    if edge_label_mode not in EDGE_LABEL_MODES:
+        return {
+            "error": f"Invalid edge_labels '{edge_labels}'. Use one of: {', '.join(EDGE_LABEL_MODES)}."
+        }
+
     root_cls, error = _resolve_accessible_model(
         user, root_model, default_app_label=default_app_label
     )
@@ -587,122 +1680,34 @@ def create_custom_diagram(
             "error": f"Record '{pk}' of '{canonical_root}' was not found or is not accessible."
         }
 
-    if len(steps) > MAX_CUSTOM_STEPS:
-        return {"error": f"Too many steps (max {MAX_CUSTOM_STEPS}). Keep diagrams focused."}
-
-    # 1. Build normalized step tree keyed by canonical model IDs.
-    model_classes: dict[str, type[models.Model]] = {canonical_root: root_cls}
-    depth_by_step: dict[str, int] = {canonical_root: 0}
-    steps_by_id: dict[str, dict[str, Any]] = {
-        canonical_root: {
-            "id": canonical_root,
-            "parentId": None,
-            "childIds": [],
-            "relationship": None,
-            "resolvedModelId": canonical_root,
-            "visibility": "visible",
-            "groupMode": "none",
-            "styleTemplateId": None,
-            "groupTemplateId": None,
-            "label": _human_label(root_cls.__name__),
-            "filter": None,
-        }
-    }
-
-    for raw_step in steps:
-        from_ref = str(raw_step.get("from_model") or "").strip()
-        relationship = str(raw_step.get("relationship") or "").strip()
-        if not from_ref or not relationship:
-            return {"error": "Each step requires 'from_model' and 'relationship'."}
-
-        parent_cls, parent_err = _resolve_accessible_model(
-            user, from_ref, default_app_label=default_app_label
-        )
-        if parent_err or parent_cls is None:
-            return {"error": parent_err or f"Parent model '{from_ref}' is not accessible."}
-
-        parent_id = build_model_ref(parent_cls)
-        if parent_id not in steps_by_id:
-            return {
-                "error": (
-                    f"Step parent '{parent_id}' is not yet in the diagram. "
-                    "Order steps from the root outward."
-                )
-            }
-
-        try:
-            target_cls = resolve_related_model(parent_cls, relationship, user=user)
-        except GenerationStepValidationError as exc:
-            return {"error": str(exc)}
-
-        target_id = build_model_ref(target_cls)
-        parent_step = steps_by_id[parent_id]
-
-        # If the target model already exists as a node in the diagram, connect via
-        # a clean reference edge instead of duplicating nodes.
-        if target_id in steps_by_id:
-            ref_step_id = f"{parent_id}:{relationship}:ref"
-            if ref_step_id not in steps_by_id:
-                parent_step["childIds"].append(ref_step_id)
-                steps_by_id[ref_step_id] = {
-                    "id": ref_step_id,
-                    "parentId": parent_id,
-                    "childIds": [],
-                    "relationship": relationship,
-                    "resolvedModelId": target_id,
-                    "visibility": "visible",
-                    "groupMode": "reference",
-                    "styleTemplateId": None,
-                    "groupTemplateId": None,
-                    "label": None,
-                    "filter": None,
-                }
-            continue
-
-        model_classes[target_id] = target_cls
-        depth_by_step[target_id] = depth_by_step[parent_id] + 1
-        parent_step["childIds"].append(target_id)
-        steps_by_id[target_id] = {
-            "id": target_id,
-            "parentId": parent_id,
-            "childIds": [],
-            "relationship": relationship,
-            "resolvedModelId": target_id,
-            "visibility": "visible",
-            "groupMode": "none",
-            "styleTemplateId": None,
-            "groupTemplateId": None,
-            "label": _human_label(target_cls.__name__),
-            "filter": None,
-        }
-
-    # 2. Apply max-2-level grouping rule: root is a group if it has children;
-    # depth-1 steps become groups only if they have non-reference children.
-    for step_id, step in steps_by_id.items():
-        if step["groupMode"] == "reference":
-            continue
-        non_ref_children = [
-            cid
-            for cid in step["childIds"]
-            if steps_by_id[cid]["groupMode"] != "reference"
-        ]
-        depth = depth_by_step.get(step_id, 2)
-        if depth == 0 and non_ref_children:
-            step["groupMode"] = "group"
-        elif depth == 1 and non_ref_children:
-            step["groupMode"] = "group"
-
-    definition = normalize_generation_definition(
-        {"rootStepId": canonical_root, "stepsById": steps_by_id},
-        user=user,
+    style_overrides, style_err = _normalize_style_overrides(
+        user, styles, default_app_label=default_app_label
     )
-    try:
-        validate_generation_definition(canonical_root, definition, user=user)
-    except GenerationStepValidationError as exc:
-        return {"error": f"Invalid diagram definition: {exc}"}
+    if style_err:
+        return {"error": style_err}
 
-    # 3. Execute live against the chosen record so we can inspect actual field
-    # values and avoid displaying empty or "unknown" fields on cards.
+    normalized_layer_labels = _normalize_layer_labels(
+        user, layer_labels, default_app_label=default_app_label
+    )
+
+    (
+        definition,
+        model_classes,
+        step_layer_labels,
+        auto_step_ids,
+        forward_fk_step_ids,
+        def_err,
+    ) = _build_steps_definition(
+        user,
+        root_cls=root_cls,
+        steps=steps,
+        root_label=root_label,
+        root_group_mode=root_group_mode,
+        default_app_label=default_app_label,
+    )
+    if def_err or definition is None:
+        return {"error": def_err or "Invalid diagram definition."}
+
     try:
         gen_result = GenerationEngine(
             root_model=canonical_root,
@@ -712,58 +1717,32 @@ def create_custom_diagram(
     except Exception as exc:
         return {"error": f"Failed to execute diagram against record '{pk}': {exc}"}
 
-    nodes_by_model_lower: dict[str, list[Any]] = {}
-    for node in gen_result.nodes:
-        key = f"{node.app_label}.{node.model_name}".lower()
-        nodes_by_model_lower.setdefault(key, []).append(node)
+    definition, gen_result, auto_notes = _auto_promote_shared_live_lookups(
+        canonical_root=canonical_root,
+        definition=definition,
+        gen_result=gen_result,
+        auto_step_ids=auto_step_ids,
+        forward_fk_step_ids=forward_fk_step_ids,
+        user=user,
+        record_pk=pk,
+    )
 
-    # 4. Build clean deterministic styles (native 1-line group headers + compact cards).
-    style_drafts: dict[str, dict[str, Any]] = {}
-    for idx, (step_id, step) in enumerate(definition["stepsById"].items()):
-        if step["groupMode"] == "reference":
-            continue
-        model_ref = step["resolvedModelId"]
-        model_cls = model_classes.get(model_ref)
-        label = step.get("label") or (
-            _human_label(model_cls.__name__) if model_cls else model_ref
-        )
-        color = _semantic_color(model_ref, index=idx)
-
-        if step["groupMode"] == "group":
-            style_drafts[step_id] = _group_style_draft(label=label, color=color)
-        else:
-            sample_nodes = nodes_by_model_lower.get(model_ref.lower(), [])
-            subtitle_fields = (
-                _pick_live_subtitle_fields(model_cls, sample_nodes)
-                if model_cls is not None
-                else []
-            )
-            has_name_field = bool(model_cls and any(f.name == "name" for f in model_cls._meta.concrete_fields))
-            style_drafts[step_id] = _card_style_draft(
-                label=label,
-                color=color,
-                title_field="name" if has_name_field else "$display",
-                subtitle_fields=subtitle_fields,
-            )
+    layout_settings, counts_by_model, warnings = _compile_layout_and_diagnostics(
+        canonical_root=canonical_root,
+        root_cls=root_cls,
+        record=record,
+        definition=definition,
+        gen_result=gen_result,
+        model_classes=model_classes,
+        style_overrides=style_overrides,
+        step_layer_labels=step_layer_labels,
+        layer_labels=normalized_layer_labels,
+        layout_direction=direction,
+        edge_labels=edge_label_mode,
+        extra_notes=auto_notes,
+    )
 
     record_label = str(getattr(record, "name", "") or str(record))
-    layout_settings: dict[str, Any] = {
-        "layoutAlgorithm": "Layered",
-        "layoutDirection": "LR",
-        "edgeLabels": "auto",
-        "styleDrafts": style_drafts,
-        "examples": [
-            {
-                "id": f"ex-{root_cls._meta.model_name}-{record.pk}",
-                "label": record_label,
-                "kind": root_cls._meta.model_name,
-                "idValue": f"{root_cls._meta.app_label}:{record.pk}",
-                "isDefault": True,
-            }
-        ],
-    }
-
-    # 5. Persist and publish as a personal template for *user*.
     template_name = _unique_template_name(user, title)
     slug_base = slugify(template_name)[:90] or "custom-diagram"
     share_slug = f"{slug_base}-{uuid.uuid4().hex[:6]}"
@@ -808,16 +1787,281 @@ def create_custom_diagram(
         "template_id": str(template.id),
         "template_name": template.name,
         "template_slug": share_slug,
+        "version_number": 1,
         "record_id": str(record.pk),
         "record_label": record_label,
         "node_count": len(gen_result.nodes),
         "edge_count": len(gen_result.edges),
         "models_included": included_models,
+        "counts_by_model": counts_by_model,
+        "layout_direction": direction,
+        "edge_labels": edge_label_mode,
+        "layers": layout_settings["layers"],
+        "warnings": warnings,
         "diagram_url": diagram_url,
         "builder_url": builder_url,
     }
 
 
+def _extract_existing_record_pk(layout_settings: dict[str, Any] | None) -> str | None:
+    if not isinstance(layout_settings, dict):
+        return None
+    examples = layout_settings.get("examples")
+    if not isinstance(examples, list):
+        return None
+    for ex in examples:
+        if not isinstance(ex, dict):
+            continue
+        id_value = str(ex.get("idValue") or "").strip()
+        if ":" in id_value:
+            return id_value.split(":", 1)[1].strip() or None
+        if id_value:
+            return id_value
+    return None
+
+
+def update_custom_diagram(
+    user,
+    *,
+    template_id: str,
+    base_url: str,
+    title: str | None = None,
+    record_id: str | None = None,
+    steps: list[dict[str, Any]] | None = None,
+    styles: dict[str, dict[str, Any]] | None = None,
+    layout_direction: str | None = None,
+    edge_labels: str | None = None,
+    layer_labels: dict[str, str] | None = None,
+    root_label: str | None = None,
+    root_group_mode: str = "auto",
+    default_app_label: str | None = None,
+) -> dict[str, Any]:
+    """
+    Publish a new version of an existing personal diagram owned by *user*.
+
+    Omitted parameters preserve the current template's settings so callers can
+    iteratively refine layout direction, layer labels, styles, or steps while
+    keeping the exact same share URL.
+    """
+    template = (
+        GenerationTemplate.objects.select_related("published_version", "draft_version")
+        .filter(pk=template_id, owner=user, is_global=False)
+        .first()
+    )
+    if template is None:
+        return {
+            "error": f"Personal diagram template '{template_id}' was not found or is not editable."
+        }
+
+    current_version = template.published_version or template.draft_version
+    if current_version is None:
+        return {"error": f"Template '{template_id}' has no existing version to update."}
+
+    existing_layout = (
+        current_version.layout_settings
+        if isinstance(current_version.layout_settings, dict)
+        else {}
+    )
+    direction = (
+        (layout_direction or existing_layout.get("layoutDirection") or "LR")
+        .strip()
+        .upper()
+    )
+    if direction not in LAYOUT_DIRECTIONS:
+        return {
+            "error": f"Invalid layout_direction '{direction}'. Use one of: {', '.join(LAYOUT_DIRECTIONS)}."
+        }
+    edge_label_mode = (
+        (edge_labels or existing_layout.get("edgeLabels") or "auto").strip().lower()
+    )
+    if edge_label_mode not in EDGE_LABEL_MODES:
+        return {
+            "error": f"Invalid edge_labels '{edge_label_mode}'. Use one of: {', '.join(EDGE_LABEL_MODES)}."
+        }
+
+    canonical_root = current_version.root_model or template.root_model
+    root_cls, error = _resolve_accessible_model(
+        user, canonical_root, default_app_label=default_app_label
+    )
+    if error or root_cls is None:
+        return {"error": error or "Root model is not accessible."}
+    canonical_root = build_model_ref(root_cls)
+
+    pk = str(record_id or _extract_existing_record_pk(existing_layout) or "").strip()
+    if not pk:
+        return {"error": "record_id is required to update this diagram."}
+
+    record = scope_model_queryset(root_cls, user).filter(pk=pk).first()
+    if record is None:
+        return {
+            "error": f"Record '{pk}' of '{canonical_root}' was not found or is not accessible."
+        }
+
+    style_overrides, style_err = _normalize_style_overrides(
+        user, styles, default_app_label=default_app_label
+    )
+    if style_err:
+        return {"error": style_err}
+
+    # Preserve existing custom layer labels unless explicitly overridden.
+    merged_layer_labels: dict[str, str] = {}
+    for entry in existing_layout.get("layers") or []:
+        if isinstance(entry, dict) and entry.get("id") and entry.get("label"):
+            raw_id = str(entry["id"])
+            step_key = raw_id.removeprefix("layer-")
+            merged_layer_labels[step_key.lower()] = str(entry["label"])
+    merged_layer_labels.update(
+        _normalize_layer_labels(user, layer_labels, default_app_label=default_app_label)
+    )
+
+    if steps is not None:
+        (
+            definition,
+            model_classes,
+            step_layer_labels,
+            auto_step_ids,
+            forward_fk_step_ids,
+            def_err,
+        ) = _build_steps_definition(
+            user,
+            root_cls=root_cls,
+            steps=steps,
+            root_label=root_label,
+            root_group_mode=root_group_mode,
+            default_app_label=default_app_label,
+        )
+        if def_err or definition is None:
+            return {"error": def_err or "Invalid diagram definition."}
+    else:
+        definition = normalize_generation_definition(
+            current_version.definition, user=user
+        )
+        if root_label and definition.get("rootStepId") in definition.get("stepsById", {}):
+            definition["stepsById"][definition["rootStepId"]]["label"] = (
+                root_label.strip()
+            )
+        model_classes = {canonical_root: root_cls}
+        step_layer_labels = {}
+        auto_step_ids = set()
+        forward_fk_step_ids = set()
+
+    try:
+        gen_result = GenerationEngine(
+            root_model=canonical_root,
+            definition=definition,
+            user=user,
+        ).execute(record_pk=pk)
+    except Exception as exc:
+        return {"error": f"Failed to execute diagram against record '{pk}': {exc}"}
+
+    definition, gen_result, auto_notes = _auto_promote_shared_live_lookups(
+        canonical_root=canonical_root,
+        definition=definition,
+        gen_result=gen_result,
+        auto_step_ids=auto_step_ids,
+        forward_fk_step_ids=forward_fk_step_ids,
+        user=user,
+        record_pk=pk,
+    )
+
+    layout_settings, counts_by_model, warnings = _compile_layout_and_diagnostics(
+        canonical_root=canonical_root,
+        root_cls=root_cls,
+        record=record,
+        definition=definition,
+        gen_result=gen_result,
+        model_classes=model_classes,
+        style_overrides=style_overrides,
+        step_layer_labels=step_layer_labels,
+        layer_labels=merged_layer_labels,
+        layout_direction=direction,
+        edge_labels=edge_label_mode,
+        extra_notes=auto_notes,
+    )
+
+    # Preserve previously customized styleDrafts for steps not overridden in
+    # this update, as long as the step kept the same group/card kind.
+    existing_drafts = existing_layout.get("styleDrafts")
+    if isinstance(existing_drafts, dict):
+        for step_id, step in definition.get("stepsById", {}).items():
+            if step["groupMode"] == GROUP_MODE_REFERENCE:
+                continue
+            model_ref = step["resolvedModelId"]
+            if (
+                step_id.lower() in style_overrides
+                or model_ref.lower() in style_overrides
+            ):
+                continue
+            prev_draft = existing_drafts.get(step_id)
+            if not isinstance(prev_draft, dict):
+                continue
+            is_group = step["groupMode"] == GROUP_MODE_GROUP
+            prev_is_group = prev_draft.get("textContent") is None
+            if is_group == prev_is_group:
+                layout_settings["styleDrafts"][step_id] = prev_draft
+
+    now = timezone.now()
+    with transaction.atomic():
+        latest_number = (
+            template.versions.aggregate(max_v=Max("version_number"))["max_v"] or 0
+        )
+        next_version = latest_number + 1
+        version = GenerationTemplateVersion.objects.create(
+            template=template,
+            version_number=next_version,
+            root_model=canonical_root,
+            definition=definition,
+            layout_settings=layout_settings,
+            created_by=user,
+        )
+        if title and title.strip() and title.strip() != template.name:
+            template.name = _unique_template_name(
+                user, title, exclude_template_id=template.pk
+            )
+        if not template.export_name:
+            slug_base = slugify(template.name)[:90] or "custom-diagram"
+            template.export_name = f"{slug_base}-{uuid.uuid4().hex[:6]}"
+        template.layout_settings = layout_settings
+        template.draft_version = version
+        template.published_version = version
+        template.published_at = now
+        template.published_by = user
+        template.save()
+
+    record_label = str(getattr(record, "name", "") or str(record))
+    clean_base = base_url.rstrip("/")
+    share_slug = template.export_name
+    diagram_url = (
+        f"{clean_base}/generate/{quote(share_slug, safe='')}/{quote(str(record.pk), safe='')}"
+    )
+    builder_url = f"{clean_base}/builder?templateId={quote(str(template.id), safe='')}"
+    included_models = sorted(
+        {f"{node.app_label}.{node.model_name}" for node in gen_result.nodes}
+    )
+
+    return {
+        "template_id": str(template.id),
+        "template_name": template.name,
+        "template_slug": share_slug,
+        "version_number": next_version,
+        "record_id": str(record.pk),
+        "record_label": record_label,
+        "node_count": len(gen_result.nodes),
+        "edge_count": len(gen_result.edges),
+        "models_included": included_models,
+        "counts_by_model": counts_by_model,
+        "layout_direction": direction,
+        "edge_labels": edge_label_mode,
+        "layers": layout_settings["layers"],
+        "warnings": warnings,
+        "diagram_url": diagram_url,
+        "builder_url": builder_url,
+    }
+
+
+alist_accessible_models = sync_to_async(
+    list_accessible_models, thread_sensitive=True
+)
 alist_published_templates = sync_to_async(
     list_published_templates, thread_sensitive=True
 )
@@ -825,9 +2069,15 @@ afind_records = sync_to_async(find_records, thread_sensitive=True)
 ainspect_model_relations = sync_to_async(
     inspect_model_relations, thread_sensitive=True
 )
+ainspect_model_details = sync_to_async(
+    inspect_model_details, thread_sensitive=True
+)
 abuild_verified_diagram_link = sync_to_async(
     build_verified_diagram_link, thread_sensitive=True
 )
 acreate_custom_diagram = sync_to_async(
     create_custom_diagram, thread_sensitive=True
+)
+aupdate_custom_diagram = sync_to_async(
+    update_custom_diagram, thread_sensitive=True
 )
