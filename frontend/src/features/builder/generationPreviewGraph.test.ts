@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { shouldHideLayerLabel } from './BuilderPreview'
 import type { GenerationRunResponse } from './generationPreviewQuery'
 import {
   bundleSharedLookupEdges,
@@ -533,5 +534,23 @@ describe('generation preview graph', () => {
     expect(graph.nodes[0]?.html).toContain('Group')
     expect(graph.nodes[0]?.html).toContain('T-Systems')
     expect(graph.nodes[0]?.lexicalJson).toContain('data-reference')
+  })
+
+  it('hides unedited L1/L2 placeholder layer labels in read-only views but preserves named layers', () => {
+    expect(shouldHideLayerLabel({ label: 'L1', textContent: null }, true)).toBe(
+      true,
+    )
+    expect(shouldHideLayerLabel({ label: 'L2', textContent: null }, true)).toBe(
+      true,
+    )
+    expect(
+      shouldHideLayerLabel({ label: 'L1', textContent: null }, false),
+    ).toBe(false)
+    expect(
+      shouldHideLayerLabel({ label: 'BusinessGroup', textContent: null }, true),
+    ).toBe(false)
+    expect(
+      shouldHideLayerLabel({ label: 'L1', textContent: { root: {} } }, true),
+    ).toBe(false)
   })
 })

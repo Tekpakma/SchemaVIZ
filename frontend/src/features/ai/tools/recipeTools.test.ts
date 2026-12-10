@@ -109,6 +109,28 @@ describe('diagram specs', () => {
       'infrastructure.Server',
     ])
     expect(recipe.title).toBe('Business group overview')
+    expect(recipe.layers.map((layer) => layer.label)).toEqual([
+      'Business Group',
+      'Application',
+      'Server',
+    ])
+  })
+
+  it('applies custom layerLabels and step layerLabel overrides', () => {
+    const recipe = specToRecipe({
+      ...spec,
+      layerLabels: { 'infrastructure.BusinessGroup': 'System Landscape' },
+      steps: [
+        spec.steps[0]!,
+        { ...spec.steps[1]!, layerLabel: 'Compute Hosts' },
+      ],
+    })
+
+    expect(recipe.layers.map((layer) => layer.label)).toEqual([
+      'System Landscape',
+      'Application',
+      'Compute Hosts',
+    ])
   })
 
   it('converts into a connected inline definition the backend accepts', () => {

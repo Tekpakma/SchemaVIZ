@@ -88,10 +88,22 @@ export const diagramSpecSchema = z.object({
           .describe(
             '"group" draws the target records inside the source record\'s box (containment, e.g. servers inside their environment); "edge" connects them with a line and adds the target records next to the source, inside the same box; "breakout" draws each target record once, outside every box, with a line from each record that points to it (shared lookups such as regions, templates or owners); "reference" only draws a line to the record where it already appears in the diagram (cross links such as server -> subnet when subnets are drawn inside their network). Defaults to "edge".',
           ),
+        layerLabel: z
+          .string()
+          .optional()
+          .describe(
+            'Optional canvas layer heading for this model (e.g. "Flavors" for a breakout lookup).',
+          ),
       }),
     )
     .describe(
       'Relationship hops, each starting at a model already reachable from the root.',
+    ),
+  layerLabels: z
+    .record(z.string(), z.string())
+    .optional()
+    .describe(
+      'Optional canvas layer headings keyed by model id (replaces default L1/L2 labels).',
     ),
   styles: z
     .record(z.string(), diagramModelStyleSchema)
@@ -431,16 +443,42 @@ export function orderedSpecModelIds(spec: DiagramSpec): Array<string> {
   ])
 }
 
+function humanizeModelName(modelId: string): string {
+  const raw = splitModelId(modelId)?.modelName ?? modelId
+  const spaced = raw
+    .replace(/_/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .trim()
+  if (!spaced) return modelId
+  return spaced === spaced.toLowerCase()
+    ? spaced.replace(/\b\w/g, (ch) => ch.toUpperCase())
+    : spaced
+}
+
 /**
  * Model ids double as recipe step ids, which lets the traversal edges fall
  * back to a single-hop route step without a separate path lookup.
  */
 export function specToRecipe(spec: DiagramSpec): RecipeData {
   const blank = createBlankRecipe()
-  const layerId = blank.layers[0]!.id
+  const stepLayerLabels = new Map<string, string>()
+  for (const step of spec.steps) {
+    const trimmed = step.layerLabel?.trim()
+    if (trimmed) stepLayerLabels.set(step.toModel, trimmed)
+  }
 
-  const models = orderedSpecModelIds(spec)
-    .map((modelId) => toRecipeModel(modelId, layerId))
+  const orderedIds = orderedSpecModelIds(spec)
+  const layers = orderedIds.map((modelId) => {
+    const customLabel =
+      spec.layerLabels?.[modelId]?.trim() || stepLayerLabels.get(modelId)
+    return {
+      id: `layer-${modelId}`,
+      label: customLabel || humanizeModelName(modelId),
+    }
+  })
+
+  const models = orderedIds
+    .map((modelId) => toRecipeModel(modelId, `layer-${modelId}`))
     .filter((model) => model !== null)
 
   const edges: TraversalEdge[] = spec.steps.map((step, index) => ({
@@ -484,6 +522,7 @@ export function specToRecipe(spec: DiagramSpec): RecipeData {
   return {
     ...blank,
     title: spec.title,
+    layers: layers.length > 0 ? layers : blank.layers,
     models,
     edges,
     groupRules,

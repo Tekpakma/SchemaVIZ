@@ -140,11 +140,25 @@ function extractLabelStyleFromTextContent(
   return DEFAULT_LABEL_STYLE
 }
 
+const DEFAULT_LAYER_LABEL_RE = /^L\d+$/i
+
+export function shouldHideLayerLabel(
+  layer: Pick<BuilderPreviewCanvasLayer, 'label' | 'textContent'>,
+  hideDefaultPlaceholders: boolean,
+) {
+  if (!hideDefaultPlaceholders) return false
+  if (layer.textContent) return false
+  const trimmed = layer.label.trim()
+  return !trimmed || DEFAULT_LAYER_LABEL_RE.test(trimmed)
+}
+
 function BuilderPreviewLayerScaffold({
   editingLayerLabelId,
+  hideDefaultPlaceholders = false,
   layers,
 }: {
   editingLayerLabelId?: string | null
+  hideDefaultPlaceholders?: boolean
   layers: BuilderPreviewCanvasLayer[]
 }) {
   const nodes = useCanvasNodes()
@@ -158,6 +172,7 @@ function BuilderPreviewLayerScaffold({
     <>
       {layers.map((layer) => {
         if (editingLayerLabelId === layer.id) return null
+        if (shouldHideLayerLabel(layer, hideDefaultPlaceholders)) return null
         const bounds = getLayerBounds(layer, nodes)
         if (!bounds) return null
 
@@ -588,6 +603,7 @@ function BuilderPreviewCanvas({
           layers.length > 0 ? (
             <BuilderPreviewLayerScaffold
               editingLayerLabelId={editingLayerLabelId}
+              hideDefaultPlaceholders={!onRenameLayer}
               layers={layers}
             />
           ) : undefined
