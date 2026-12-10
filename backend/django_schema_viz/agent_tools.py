@@ -31,6 +31,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import slugify
 
+from .conf import get_setting
 from .models import GenerationTemplate
 from .models import GenerationTemplateVersion
 from .record_scope import scope_model_queryset
@@ -61,15 +62,20 @@ _LARGE_DIAGRAM_WARNING_THRESHOLD = 60
 DIAGRAM_SHAPES: tuple[str, ...] = (
     "default",
     "server",
-    "cylinder",
-    "cloud",
+    "chamfer",
     "hexagon",
-    "diamond",
-    "shield",
-    "queue",
-    "person",
-    "document",
+    "pill",
+    "folder",
+    "stack",
     "network",
+    "cylinder",
+    "diamond",
+    "gateway",
+    "shield",
+    "cloud",
+    "queue",
+    "document",
+    "person",
 )
 LAYOUT_DIRECTIONS: tuple[str, ...] = ("LR", "RL", "TB", "BT")
 EDGE_LABEL_MODES: tuple[str, ...] = ("auto", "none", "all")
@@ -226,9 +232,26 @@ _SEMANTIC_PALETTE: tuple[tuple[frozenset[str], str], ...] = (
 )
 _FALLBACK_COLORS = ("#8B5CF6", "#10B981", "#F59E0B", "#06B6D4", "#EC4899", "#3B82F6")
 
-# Auto-selected shapes that keep a clean interior for card text.
-# All 11 DIAGRAM_SHAPES remain selectable explicitly via ``styles``.
+# Auto-selected shapes matched against model_name tokens. Every shape keeps a
+# clean interior for card text (including the upgraded server bezel and network
+# corner nodes).
 _AUTO_SHAPE_HINTS: tuple[tuple[frozenset[str], str], ...] = (
+    (
+        frozenset(
+            {
+                "flavor",
+                "sku",
+                "spec",
+                "tier",
+                "plan",
+                "servicelevel",
+                "level",
+                "tag",
+                "badge",
+            }
+        ),
+        "pill",
+    ),
     (
         frozenset(
             {
@@ -248,42 +271,117 @@ _AUTO_SHAPE_HINTS: tuple[tuple[frozenset[str], str], ...] = (
     ),
     (
         frozenset(
-            {"security", "firewall", "acl", "certificate", "secret", "waf", "policy"}
+            {
+                "security",
+                "firewall",
+                "acl",
+                "certificate",
+                "secret",
+                "waf",
+                "policy",
+                "alert",
+            }
         ),
         "shield",
     ),
     (
         frozenset(
-            {"balancer", "loadbalancer", "gateway", "router", "proxy", "ingress", "vip"}
+            {"balancer", "loadbalancer", "router", "proxy", "vip", "dns"}
         ),
         "diamond",
     ),
-    (frozenset({"queue", "topic", "stream", "broker", "event", "kafka"}), "queue"),
-    (
-        frozenset({"database", "db", "storage", "bucket", "volume", "disk", "cache"}),
-        "cylinder",
-    ),
-    (frozenset({"network", "subnet", "vpc", "vlan", "cidr", "segment"}), "network"),
     (
         frozenset(
-            {"cloud", "provider", "cloudprovider", "region", "zone", "datacenter", "site"}
+            {"gateway", "ingress", "egress", "pipeline", "workflow", "endpoint", "route"}
+        ),
+        "gateway",
+    ),
+    (frozenset({"queue", "topic", "stream", "broker", "event", "kafka"}), "queue"),
+    (
+        frozenset(
+            {
+                "database",
+                "db",
+                "storage",
+                "bucket",
+                "volume",
+                "volumegroup",
+                "lvol",
+                "pvol",
+                "disk",
+                "cache",
+                "backup",
+                "snapshot",
+            }
+        ),
+        "cylinder",
+    ),
+    (frozenset({"network", "subnet", "vpc", "vlan", "cidr", "segment", "nw"}), "network"),
+    (
+        frozenset({"stack", "cluster", "pool", "replica", "autoscaling", "deployment"}),
+        "stack",
+    ),
+    (
+        frozenset(
+            {
+                "application",
+                "app",
+                "landscape",
+                "module",
+                "package",
+                "workspace",
+                "namespace",
+                "project",
+            }
+        ),
+        "folder",
+    ),
+    (
+        frozenset({"service", "microservice", "api", "worker", "component"}),
+        "hexagon",
+    ),
+    (
+        frozenset(
+            {
+                "cloud",
+                "provider",
+                "cloudprovider",
+                "region",
+                "zone",
+                "availability_zone",
+                "datacenter",
+                "site",
+            }
         ),
         "cloud",
+    ),
+    (frozenset({"server", "host", "vm", "machine", "instance"}), "server"),
+    (frozenset({"compute", "node", "appliance", "device", "hardware"}), "chamfer"),
+    (
+        frozenset(
+            {"person", "user", "owner", "team", "contact", "responsible", "employee"}
+        ),
+        "person",
     ),
 )
 
 _SHAPE_MIN_SIZES: dict[str, tuple[int, int]] = {
-    "default": (195, 60),
-    "server": (215, 128),
-    "cylinder": (205, 118),
+    "default": (195, 64),
+    "pill": (220, 74),
+    "server": (220, 96),
+    "chamfer": (220, 84),
+    "hexagon": (245, 96),
+    "folder": (225, 94),
+    "stack": (225, 92),
+    "network": (220, 84),
+    "cylinder": (210, 114),
+    "diamond": (255, 144),
+    "gateway": (245, 92),
+    "shield": (215, 122),
     "cloud": (235, 118),
-    "hexagon": (235, 108),
-    "diamond": (255, 148),
-    "shield": (210, 126),
-    "queue": (230, 102),
-    "person": (200, 138),
-    "document": (215, 112),
-    "network": (215, 80),
+    "queue": (235, 98),
+    "document": (220, 108),
+    "person": (205, 134),
 }
 
 _LOOKUP_MODEL_WORDS = frozenset(
@@ -377,6 +475,125 @@ def _guess_shape(model_ref: str) -> str:
         if tokens & keywords:
             return shape
     return "default"
+
+
+def _read_configured_style_hint(model_ref: str) -> dict[str, Any]:
+    hints = get_setting("MODEL_STYLE_HINTS")
+    if not isinstance(hints, dict) or not hints:
+        return {}
+    lower_ref = model_ref.strip().lower()
+    lower_name = _extract_model_name(model_ref).lower()
+    for raw_key, value in hints.items():
+        if not isinstance(value, dict):
+            continue
+        k = str(raw_key).strip().lower()
+        if k == lower_ref or k == lower_name:
+            return value
+    return {}
+
+
+def _infer_visuals_from_fields(
+    model_cls: type[models.Model] | None,
+) -> tuple[str | None, str | None, str | None]:
+    """Infer ``(shape, color, reason)`` from concrete scalar field names."""
+    if model_cls is None:
+        return None, None, None
+    field_names = {
+        f.name.lower() for f in model_cls._meta.concrete_fields if not f.is_relation
+    }
+    if field_names & {
+        "cidr",
+        "cidr_block",
+        "address_range",
+        "subnet_mask",
+        "vlan_id",
+        "network_type",
+    }:
+        return "network", "#14B8A6", "fields: network/CIDR"
+    if (
+        (field_names & {"cpu", "vcpus", "vcpu", "cores"})
+        and (field_names & {"ram", "memory", "memory_mb"})
+        and not (field_names & {"hostname", "ip_address"})
+    ):
+        return "pill", "#64748B", "fields: cpu, ram"
+    if (field_names & {"port_range", "source_cidr"}) and (
+        field_names & {"protocol", "direction"}
+    ):
+        return "shield", "#EF4444", "fields: firewall/security"
+    if field_names & {"hostname", "ip_address", "os_version", "os_family", "instance_type"}:
+        return "server", "#F59E0B", "fields: host/OS"
+    if field_names & {
+        "db_engine",
+        "mountpoint",
+        "storage_size",
+        "size_gb",
+        "disk_gb",
+    }:
+        return "cylinder", "#3B82F6", "fields: storage/database"
+    if (field_names & {"email", "first_name", "last_name"}) and (
+        field_names & {"username", "department"}
+    ):
+        return "person", "#A855F7", "fields: user/person"
+    return None, None, None
+
+
+def infer_model_visuals(
+    model_ref: str,
+    model_cls: type[models.Model] | None = None,
+    *,
+    index: int = 0,
+    is_breakout: bool = False,
+) -> dict[str, str]:
+    """
+    3-stage smart visual assignment:
+    1. ``SCHEMA_VIZ["MODEL_STYLE_HINTS"]`` (project override)
+    2. Word-token match on ``model_name``
+    3. Concrete field-signature inference on *model_cls*
+    4. Graph role fallback (breakout lookup -> ``pill``)
+    """
+    hint = _read_configured_style_hint(model_ref)
+    configured_shape = str(hint.get("shape") or "").strip().lower()
+    configured_color = str(hint.get("color") or "").strip()
+
+    shape: str | None = (
+        configured_shape if configured_shape in DIAGRAM_SHAPES else None
+    )
+    color: str | None = (
+        configured_color if _HEX_COLOR_RE.match(configured_color) else None
+    )
+    reason = "settings: MODEL_STYLE_HINTS" if (shape or color) else ""
+
+    name_shape = _guess_shape(model_ref)
+    if shape is None and name_shape != "default":
+        shape = name_shape
+        reason = f"model name -> {shape}"
+
+    field_shape, field_color, field_reason = _infer_visuals_from_fields(model_cls)
+    if shape is None and field_shape:
+        shape = field_shape
+        reason = field_reason or f"fields -> {shape}"
+
+    if shape is None:
+        if is_breakout:
+            shape = "pill"
+            reason = "role: shared breakout lookup"
+        else:
+            shape = "default"
+            reason = reason or "default card"
+
+    if color is None:
+        tokens = set(_model_name_words(model_ref))
+        palette_color = next(
+            (c for keywords, c in _SEMANTIC_PALETTE if tokens & keywords),
+            None,
+        )
+        color = palette_color or field_color or _FALLBACK_COLORS[index % len(_FALLBACK_COLORS)]
+
+    return {
+        "shape": shape,
+        "color": color,
+        "reason": reason,
+    }
 
 
 def _is_lookup_model(model_ref: str) -> bool:
@@ -688,6 +905,7 @@ def list_accessible_models(
             if needle not in haystack:
                 continue
 
+        visuals = infer_model_visuals(model_id, model)
         entries.append(
             {
                 "model_id": model_id,
@@ -695,8 +913,9 @@ def list_accessible_models(
                 "model_name": model.__name__,
                 "verbose_name": verbose_name,
                 "verbose_name_plural": verbose_name_plural,
-                "recommended_shape": _guess_shape(model_id),
-                "recommended_color": _semantic_color(model_id),
+                "recommended_shape": visuals["shape"],
+                "recommended_color": visuals["color"],
+                "inference_reason": visuals["reason"],
             }
         )
         if len(entries) >= bounded_limit:
@@ -959,12 +1178,14 @@ def inspect_model_details(
     )
 
     display_examples = [str(row)[:60] for row in sample_rows[:3]]
+    visuals = infer_model_visuals(canonical, model)
     return {
         "model": canonical,
         "verbose_name": str(model._meta.verbose_name),
         "verbose_name_plural": str(model._meta.verbose_name_plural),
-        "recommended_shape": _guess_shape(canonical),
-        "recommended_color": _semantic_color(canonical),
+        "recommended_shape": visuals["shape"],
+        "recommended_color": visuals["color"],
+        "inference_reason": visuals["reason"],
         "display_examples": display_examples,
         "fields": fields_info[:30],
         "relations": _collect_accessible_relations(user, model),
@@ -1408,6 +1629,29 @@ def _build_steps_definition(
         if depth in (0, 1) and structural_children:
             step["groupMode"] = GROUP_MODE_GROUP
 
+    # Guardrail: never render a leaf step (no nested children) as an empty
+    # dashed group container. If a caller explicitly passed group_mode="group"
+    # on a leaf (intending to nest it inside its parent), downgrade the leaf to
+    # a shaped card and ensure its parent is a group container instead.
+    for step_id, step in steps_by_id.items():
+        if step_id == canonical_root or step["groupMode"] != GROUP_MODE_GROUP:
+            continue
+        structural_children = [
+            cid
+            for cid in step["childIds"]
+            if steps_by_id[cid]["groupMode"]
+            not in (GROUP_MODE_REFERENCE, GROUP_MODE_BREAKOUT)
+        ]
+        if not structural_children:
+            step["groupMode"] = GROUP_MODE_NONE
+            parent_id = step.get("parentId")
+            if (
+                parent_id
+                and parent_id in steps_by_id
+                and steps_by_id[parent_id]["groupMode"] == GROUP_MODE_NONE
+            ):
+                steps_by_id[parent_id]["groupMode"] = GROUP_MODE_GROUP
+
     definition = normalize_generation_definition(
         {"rootStepId": canonical_root, "stepsById": steps_by_id},
         user=user,
@@ -1552,7 +1796,13 @@ def _compile_layout_and_diagnostics(
             or step.get("label")
             or (_human_label(model_cls.__name__) if model_cls else model_ref)
         )
-        color = override.get("color") or _semantic_color(model_ref, index=idx)
+        visuals = infer_model_visuals(
+            model_ref,
+            model_cls,
+            index=idx,
+            is_breakout=(step["groupMode"] == GROUP_MODE_BREAKOUT),
+        )
+        color = override.get("color") or visuals["color"]
 
         resolved_layer_label = (
             layer_labels.get(step_id.lower())
@@ -1585,7 +1835,7 @@ def _compile_layout_and_diagnostics(
             title_field = override.get("title_field") or _pick_live_title_field(
                 model_cls, sample_nodes, subtitle_fields
             )
-            shape = override.get("shape") or _guess_shape(model_ref)
+            shape = override.get("shape") or visuals["shape"]
             style_drafts[step_id] = _card_style_draft(
                 label=label,
                 color=color,

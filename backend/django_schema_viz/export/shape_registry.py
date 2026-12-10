@@ -145,52 +145,50 @@ _SHAPES: list[ShapeDefinition] = [
         key="server",
         label="Server",
         drawio_style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;",
-        default_width=80,
-        default_height=100,
+        default_width=120,
+        default_height=90,
         category="infrastructure",
-        svg_viewbox="0 0 80 100",
+        svg_viewbox="0 0 120 90",
         svg_stroke_width=2.0,
         svg_elements=(
             # Chassis (rounded rect)
             SvgElement(
                 tag="rect",
                 attrs={
-                    "x": "5",
-                    "y": "5",
-                    "width": "70",
-                    "height": "90",
-                    "rx": "4",
-                    "ry": "4",
+                    "x": "3",
+                    "y": "3",
+                    "width": "114",
+                    "height": "84",
+                    "rx": "6",
+                    "ry": "6",
                 },
             ),
-            # Bay divider 1
+            # Compact top rack header divider (leaves full body open for text)
             SvgElement(
                 tag="line",
-                attrs={"x1": "5", "y1": "35", "x2": "75", "y2": "35"},
+                attrs={"x1": "3", "y1": "20", "x2": "117", "y2": "20"},
                 fill_mode="none",
             ),
-            # Bay divider 2
+            # Status LEDs in top bezel
+            SvgElement(
+                tag="circle",
+                attrs={"cx": "14", "cy": "11.5", "r": "2.5"},
+                fill_mode="none",
+            ),
+            SvgElement(
+                tag="circle",
+                attrs={"cx": "24", "cy": "11.5", "r": "2.5"},
+                fill_mode="none",
+            ),
+            SvgElement(
+                tag="circle",
+                attrs={"cx": "34", "cy": "11.5", "r": "2.5"},
+                fill_mode="none",
+            ),
+            # Rack vent slot on right side of top bezel
             SvgElement(
                 tag="line",
-                attrs={"x1": "5", "y1": "65", "x2": "75", "y2": "65"},
-                fill_mode="none",
-            ),
-            # LED bay 1
-            SvgElement(
-                tag="circle",
-                attrs={"cx": "15", "cy": "20", "r": "3"},
-                fill_mode="none",
-            ),
-            # LED bay 2
-            SvgElement(
-                tag="circle",
-                attrs={"cx": "15", "cy": "50", "r": "3"},
-                fill_mode="none",
-            ),
-            # LED bay 3
-            SvgElement(
-                tag="circle",
-                attrs={"cx": "15", "cy": "80", "r": "3"},
+                attrs={"x1": "82", "y1": "11.5", "x2": "108", "y2": "11.5"},
                 fill_mode="none",
             ),
         ),
@@ -338,14 +336,129 @@ _SHAPES: list[ShapeDefinition] = [
             SvgElement(
                 tag="rect",
                 attrs={
-                    "x": "3",
-                    "y": "3",
-                    "width": "114",
-                    "height": "74",
+                    "x": "6",
+                    "y": "6",
+                    "width": "108",
+                    "height": "68",
                     "rx": "10",
                     "ry": "10",
                 },
                 stroke_dasharray="6 4",
+            ),
+            SvgElement(tag="circle", attrs={"cx": "14", "cy": "14", "r": "3"}),
+            SvgElement(tag="circle", attrs={"cx": "106", "cy": "14", "r": "3"}),
+            SvgElement(tag="circle", attrs={"cx": "14", "cy": "66", "r": "3"}),
+            SvgElement(tag="circle", attrs={"cx": "106", "cy": "66", "r": "3"}),
+        ),
+    ),
+    ShapeDefinition(
+        key="pill",
+        label="Pill",
+        drawio_style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;",
+        default_width=130,
+        default_height=64,
+        category="architecture",
+        svg_viewbox="0 0 130 64",
+        svg_stroke_width=2.0,
+        svg_elements=(
+            SvgElement(
+                tag="rect",
+                attrs={
+                    "x": "3",
+                    "y": "3",
+                    "width": "124",
+                    "height": "58",
+                    "rx": "29",
+                    "ry": "29",
+                },
+            ),
+        ),
+    ),
+    ShapeDefinition(
+        key="chamfer",
+        label="Chamfer",
+        drawio_style="shape=card;whiteSpace=wrap;html=1;size=14;",
+        default_width=120,
+        default_height=80,
+        category="architecture",
+        svg_viewbox="0 0 120 80",
+        svg_stroke_width=2.0,
+        svg_elements=(
+            SvgElement(
+                tag="path",
+                attrs={
+                    "d": "M 14,3 L 106,3 L 117,14 L 117,66 L 106,77 L 14,77 L 3,66 L 3,14 Z",
+                },
+            ),
+        ),
+    ),
+    ShapeDefinition(
+        key="folder",
+        label="Folder",
+        drawio_style="shape=folder;whiteSpace=wrap;html=1;tabWidth=44;tabHeight=14;tabPosition=left;",
+        default_width=130,
+        default_height=90,
+        category="architecture",
+        svg_viewbox="0 0 130 90",
+        svg_stroke_width=2.0,
+        svg_elements=(
+            SvgElement(
+                tag="path",
+                attrs={
+                    "d": "M 4,14 L 4,8 Q 4,4 8,4 L 44,4 Q 48,4 52,10 L 56,16 L 122,16 Q 126,16 126,20 L 126,82 Q 126,86 122,86 L 8,86 Q 4,86 4,82 Z",
+                },
+            ),
+        ),
+    ),
+    ShapeDefinition(
+        key="stack",
+        label="Stack",
+        drawio_style="shape=process;whiteSpace=wrap;html=1;rounded=1;",
+        default_width=130,
+        default_height=90,
+        category="infrastructure",
+        svg_viewbox="0 0 130 90",
+        svg_stroke_width=2.0,
+        svg_elements=(
+            SvgElement(
+                tag="rect",
+                attrs={
+                    "x": "12",
+                    "y": "4",
+                    "width": "114",
+                    "height": "72",
+                    "rx": "8",
+                    "ry": "8",
+                },
+            ),
+            SvgElement(
+                tag="rect",
+                attrs={
+                    "x": "4",
+                    "y": "12",
+                    "width": "114",
+                    "height": "74",
+                    "rx": "8",
+                    "ry": "8",
+                },
+            ),
+        ),
+    ),
+    ShapeDefinition(
+        key="gateway",
+        label="Gateway",
+        drawio_style="shape=step;perimeter=stepPerimeter;whiteSpace=wrap;html=1;fixedSize=1;size=16;",
+        default_width=130,
+        default_height=80,
+        category="architecture",
+        svg_viewbox="0 0 130 80",
+        svg_stroke_width=2.0,
+        svg_elements=(
+            SvgElement(
+                tag="path",
+                attrs={
+                    "d": "M 4,4 L 106,4 L 126,40 L 106,76 L 4,76 L 18,40 Z",
+                },
             ),
         ),
     ),

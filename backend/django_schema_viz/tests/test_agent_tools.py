@@ -21,6 +21,7 @@ from django_schema_viz.agent_tools import (
     build_verified_diagram_link,
     create_custom_diagram,
     find_records,
+    infer_model_visuals,
     inspect_model_details,
     inspect_model_relations,
     list_accessible_models,
@@ -168,13 +169,75 @@ class AgentToolsTest(TestCase):
         self.assertEqual(_semantic_color("configdb.Server"), "#F59E0B")
         self.assertEqual(_semantic_color("configdb.load_balancer"), "#EC4899")
 
-        self.assertEqual(_guess_shape("configdb.flavor"), "default")
+        self.assertEqual(_guess_shape("configdb.flavor"), "pill")
+        self.assertEqual(_guess_shape("configdb.service"), "hexagon")
+        self.assertEqual(_guess_shape("configdb.Server"), "server")
+        self.assertEqual(_guess_shape("configdb.application"), "folder")
+        self.assertEqual(_guess_shape("configdb.Stack"), "stack")
         self.assertEqual(_guess_shape("configdb.database_type"), "cylinder")
         self.assertEqual(_guess_shape("infrastructure.LoadBalancer"), "diamond")
         self.assertEqual(_guess_shape("infrastructure.Network"), "network")
         self.assertEqual(_guess_shape("infrastructure.SecurityGroup"), "shield")
         self.assertEqual(_guess_shape("infrastructure.ServerTemplate"), "document")
         self.assertEqual(_guess_shape("infrastructure.Region"), "cloud")
+
+    def test_infer_model_visuals_supports_field_signatures_breakout_and_settings_hints(
+        self,
+    ):
+        # Field-signature inference works even for an arbitrary model name.
+        by_fields = infer_model_visuals("custom.MysteryRange", Network)
+        self.assertEqual(by_fields["shape"], "network")
+        self.assertIn("fields:", by_fields["reason"])
+
+        # Breakout role upgrades generic lookup models to pill.
+        by_role = infer_model_visuals("custom.MysteryItem", is_breakout=True)
+        self.assertEqual(by_role["shape"], "pill")
+
+        # Project settings MODEL_STYLE_HINTS override inferred defaults.
+        with override_settings(
+            SCHEMA_VIZ={
+                "RECORD_SCOPE": SCOPE_PATH,
+                "MODEL_STYLE_HINTS": {
+                    "configdb.Server": {"shape": "chamfer", "color": "#ABCDEF"}
+                },
+            }
+        ):
+            hinted = infer_model_visuals("configdb.Server")
+            self.assertEqual(hinted["shape"], "chamfer")
+            self.assertEqual(hinted["color"], "#ABCDEF")
+            self.assertEqual(hinted["reason"], "settings: MODEL_STYLE_HINTS")
+
+    def test_leaf_step_with_group_mode_group_is_downgraded_to_card_and_promotes_parent(
+        self,
+    ):
+        result = create_custom_diagram(
+            self.user,
+            title="Networks and Subnets",
+            root_model="infrastructure.BusinessGroup",
+            record_id=str(self.bg.pk),
+            steps=[
+                {
+                    "from_model": "infrastructure.BusinessGroup",
+                    "relationship": "networks",
+                    "group_mode": "edge",
+                },
+                {
+                    "from_model": "infrastructure.Network",
+                    "relationship": "subnets",
+                    "group_mode": "group",  # Leaf mis-tagged as group by LLM
+                },
+            ],
+            base_url="https://draw.example.test",
+        )
+        self.assertNotIn("error", result)
+        tpl = GenerationTemplate.objects.get(pk=result["template_id"])
+        steps_by_id = tpl.published_version.definition["stepsById"]
+        # Subnet is downgraded from empty group to a network-shaped card, and Network is promoted to group!
+        self.assertEqual(steps_by_id["infrastructure.Subnet"]["groupMode"], "none")
+        self.assertEqual(steps_by_id["infrastructure.Network"]["groupMode"], "group")
+        subnet_draft = tpl.layout_settings["styleDrafts"]["infrastructure.Subnet"]
+        self.assertIsNotNone(subnet_draft["textContent"])
+        self.assertEqual(subnet_draft["typeSpecificData"]["shapeKey"], "network")
 
     def test_trivial_version_skipped_and_unit_hints_formatted(self):
         self.assertFalse(_is_informative_sample_value("version", "1"))

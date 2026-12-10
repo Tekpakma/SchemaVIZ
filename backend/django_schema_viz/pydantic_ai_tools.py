@@ -40,15 +40,20 @@ except ImportError:  # pragma: no cover - optional runtime dependency
 ShapeName = Literal[
     "default",
     "server",
-    "cylinder",
-    "cloud",
+    "chamfer",
     "hexagon",
-    "diamond",
-    "shield",
-    "queue",
-    "person",
-    "document",
+    "pill",
+    "folder",
+    "stack",
     "network",
+    "cylinder",
+    "diamond",
+    "gateway",
+    "shield",
+    "cloud",
+    "queue",
+    "document",
+    "person",
 ]
 StepGroupMode = Literal["auto", "group", "edge", "breakout", "reference"]
 RootGroupMode = Literal["auto", "group", "edge"]
@@ -69,8 +74,8 @@ class DiagramStepInput(BaseModel):
         default="auto",
         description=(
             '"auto" picks clean defaults (auto-groups containers and breaks out shared lookups); '
-            '"group" nests children inside this record\'s box; '
-            '"edge" draws this model as a rich card connected by arrows; '
+            '"group" turns THIS model into a container box (only use when this step has child steps beneath it, never on leaf steps); '
+            '"edge" draws this model as a shaped card connected by arrows (or nested inside its parent container); '
             '"breakout" draws shared lookup records once outside containers with bundled edges; '
             '"reference" draws a cross-link edge to records already shown elsewhere.'
         ),
@@ -99,9 +104,13 @@ class ModelStyleInput(BaseModel):
     shape: ShapeName | None = Field(
         default=None,
         description=(
-            "Canvas shape: default (clean card), cylinder (DB/storage), diamond (load balancer/router), "
-            "network (VPC/subnet), shield (security/firewall), cloud (provider/region), "
-            "document (template/config), hexagon (app/service), queue (broker/topic), server, person."
+            "Canvas shape: default (clean card), server (rack bezel card for VMs/hosts), "
+            "chamfer (octagonal compute/hardware), hexagon (services/APIs/workers), "
+            "pill (capsule badge for flavors/SKUs/specs/levels), folder (apps/packages/workspaces), "
+            "stack (stacks/clusters/pools), network (dashed card with corner nodes for VPCs/subnets), "
+            "cylinder (DB/storage/volumes), diamond (load balancer/router/proxy), "
+            "gateway (directional banner for gateways/ingress/pipelines), shield (security/firewall/policy), "
+            "cloud (provider/region/zone), queue (broker/topic), document (template/config/contract), person."
         ),
     )
     color: str | None = Field(

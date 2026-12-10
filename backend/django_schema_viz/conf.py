@@ -66,6 +66,10 @@ DEFAULTS: dict = {
     # always read from the per-user preference (or the frontend's environment).
     "AI_DEFAULT_MODEL": "",
     "AI_DEFAULT_BASE_URL": "",
+    # Optional per-model visual hints used by agent_tools when generating
+    # diagrams, keyed by "app_label.ModelName" (case-insensitive) or bare
+    # model name, e.g. {"configdb.flavor": {"shape": "pill", "color": "#64748B"}}.
+    "MODEL_STYLE_HINTS": {},
 }
 
 

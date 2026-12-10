@@ -18,10 +18,19 @@ class ShapesListViewTests(APITestCase):
     def test_contains_all_registered_shapes(self):
         payload = self.client.get(self.url).json()
         keys = [s["key"] for s in payload["shapes"]]
-        self.assertIn("default", keys)
-        self.assertIn("cloud", keys)
-        self.assertIn("cylinder", keys)
-        self.assertIn("server", keys)
+        for expected in (
+            "default",
+            "cloud",
+            "cylinder",
+            "server",
+            "pill",
+            "chamfer",
+            "folder",
+            "stack",
+            "gateway",
+            "network",
+        ):
+            self.assertIn(expected, keys)
 
     def test_shape_fields_are_camel_case(self):
         payload = self.client.get(self.url).json()
