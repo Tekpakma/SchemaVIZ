@@ -537,23 +537,62 @@ def _infer_visuals_from_fields(
     return None, None, None
 
 
+def _infer_group_variant(model_ref: str, *, is_root: bool = False) -> str:
+    tokens = set(_model_name_words(model_ref))
+    if is_root or tokens & {
+        "businessgroup",
+        "company",
+        "tenant",
+        "contract",
+        "customer",
+        "org",
+        "organization",
+        "account",
+    }:
+        return "tenant"
+    if tokens & {"network", "vpc", "vlan"}:
+        return "network"
+    if tokens & {
+        "application",
+        "app",
+        "landscape",
+        "module",
+        "package",
+        "workspace",
+        "namespace",
+        "project",
+    }:
+        return "package"
+    return "zone"
+
+
+def _infer_presentation(model_ref: str, shape: str) -> str:
+    tokens = set(_model_name_words(model_ref))
+    if shape == "network" or (tokens & {"subnet", "cidr", "vlan"}):
+        return "subnet-bar"
+    return "icon-first"
+
+
 def infer_model_visuals(
     model_ref: str,
     model_cls: type[models.Model] | None = None,
     *,
     index: int = 0,
     is_breakout: bool = False,
+    is_root: bool = False,
 ) -> dict[str, str]:
     """
     3-stage smart visual assignment:
     1. ``SCHEMA_VIZ["MODEL_STYLE_HINTS"]`` (project override)
     2. Word-token match on ``model_name``
     3. Concrete field-signature inference on *model_cls*
-    4. Graph role fallback (breakout lookup -> ``pill``)
+    4. Graph role fallback (breakout lookup -> ``chamfer`` CPU chip)
     """
     hint = _read_configured_style_hint(model_ref)
     configured_shape = str(hint.get("shape") or "").strip().lower()
     configured_color = str(hint.get("color") or "").strip()
+    configured_pres = str(hint.get("presentation") or "").strip().lower()
+    configured_group_variant = str(hint.get("group_variant") or "").strip().lower()
 
     shape: str | None = (
         configured_shape if configured_shape in DIAGRAM_SHAPES else None
@@ -579,7 +618,7 @@ def infer_model_visuals(
             reason = "role: shared breakout lookup"
         else:
             shape = "default"
-            reason = reason or "default card"
+            reason = reason or "default symbol"
 
     if color is None:
         tokens = set(_model_name_words(model_ref))
@@ -589,8 +628,21 @@ def infer_model_visuals(
         )
         color = palette_color or field_color or _FALLBACK_COLORS[index % len(_FALLBACK_COLORS)]
 
+    presentation = (
+        configured_pres
+        if configured_pres in ("icon-first", "subnet-bar", "card")
+        else _infer_presentation(model_ref, shape)
+    )
+    group_variant = (
+        configured_group_variant
+        if configured_group_variant in ("tenant", "package", "network", "zone")
+        else _infer_group_variant(model_ref, is_root=is_root)
+    )
+
     return {
         "shape": shape,
+        "presentation": presentation,
+        "group_variant": group_variant,
         "color": color,
         "reason": reason,
     }
@@ -697,37 +749,61 @@ def _card_style_draft(
     title_field: str,
     subtitle_fields: list[str],
     shape: str = "default",
+    presentation: str = "icon-first",
+    use_computed_ram: bool = False,
 ) -> dict[str, Any]:
     resolved_shape = shape if shape in DIAGRAM_SHAPES else "default"
-    children: list[dict[str, Any]] = [
-        _lexical_paragraph(
-            [
-                _lexical_text(
-                    label.upper(),
-                    bold=True,
-                    style=f"font-size: 9px; letter-spacing: 0.06em; color: {color};",
-                )
-            ]
-        ),
+    resolved_pres = (
+        presentation
+        if presentation in ("icon-first", "subnet-bar", "card")
+        else "icon-first"
+    )
+    children: list[dict[str, Any]] = []
+
+    # Legacy boxed cards keep an uppercase eyebrow; icon-first and subnet-bar
+    # communicate their architectural type directly through their vector symbol.
+    if resolved_pres == "card":
+        children.append(
+            _lexical_paragraph(
+                [
+                    _lexical_text(
+                        label.upper(),
+                        bold=True,
+                        style=f"font-size: 9px; letter-spacing: 0.06em; color: {color};",
+                    )
+                ]
+            )
+        )
+
+    title_size = "11px" if resolved_pres == "subnet-bar" else "11.5px"
+    children.append(
         _lexical_paragraph(
             [
                 _lexical_data_ref(
                     title_field,
-                    styles={"fontWeight": "600", "fontSize": "12px"},
+                    styles={"fontWeight": "700", "fontSize": title_size},
                 )
             ]
-        ),
-    ]
-    if subtitle_fields:
+        )
+    )
+
+    visible_subtitles = (
+        subtitle_fields[:2] if resolved_pres in ("icon-first", "subnet-bar") else subtitle_fields
+    )
+    if visible_subtitles:
         sub_children: list[dict[str, Any]] = []
-        muted = {"fontSize": "10px", "color": "#9ca3af"}
-        muted_css = "font-size: 10px; color: #9ca3af;"
-        for idx, field_name in enumerate(subtitle_fields):
+        muted = {"fontSize": "10px", "color": "#8e8e8e"}
+        muted_css = "font-size: 10px; color: #8e8e8e;"
+        for idx, field_name in enumerate(visible_subtitles):
             if idx > 0:
                 sub_children.append(
-                    _lexical_text(" · ", style="font-size: 10px; color: #6b7280;")
+                    _lexical_text(" · ", style="font-size: 10px; color: #737373;")
                 )
-            prefix, suffix = _FIELD_DISPLAY_HINTS.get(field_name.lower(), ("", ""))
+            lower_field = field_name.lower()
+            if use_computed_ram and lower_field in ("ram", "memory", "memory_mb"):
+                sub_children.append(_lexical_data_ref("$ram", styles=muted))
+                continue
+            prefix, suffix = _FIELD_DISPLAY_HINTS.get(lower_field, ("", ""))
             if prefix:
                 sub_children.append(_lexical_text(prefix, style=muted_css))
             sub_children.append(_lexical_data_ref(field_name, styles=muted))
@@ -735,16 +811,23 @@ def _card_style_draft(
                 sub_children.append(_lexical_text(suffix, style=muted_css))
         children.append(_lexical_paragraph(sub_children))
 
-    min_w, min_h = _SHAPE_MIN_SIZES.get(resolved_shape, (195, 60))
-    base_w = 215 if len(subtitle_fields) >= 2 else 195
-    base_h = 76 if subtitle_fields else 60
-    width = max(min_w, base_w)
-    height = max(min_h, base_h)
+    if resolved_pres == "icon-first":
+        width = 164 if len(visible_subtitles) >= 2 else 148
+        height = 98 if visible_subtitles else 84
+    elif resolved_pres == "subnet-bar":
+        width = 224
+        height = 60
+    else:
+        min_w, min_h = _SHAPE_MIN_SIZES.get(resolved_shape, (195, 64))
+        base_w = 215 if len(visible_subtitles) >= 2 else 195
+        base_h = 76 if visible_subtitles else 60
+        width = max(min_w, base_w)
+        height = max(min_h, base_h)
 
     return {
         "sourceTemplateId": None,
         "persistedTemplateId": None,
-        "name": f"{label} card",
+        "name": f"{label} node",
         "textContent": {
             "root": {
                 "type": "root",
@@ -762,14 +845,17 @@ def _card_style_draft(
         },
         "typeSpecificData": {
             "shapeKey": resolved_shape,
+            "presentation": resolved_pres,
             "accent": color,
             "borderColor": color,
         },
     }
 
 
-def _group_style_draft(*, label: str, color: str) -> dict[str, Any]:
-    # Keep textContent=None so SchemaVIZ renders its native single-line group header.
+def _group_style_draft(
+    *, label: str, color: str, group_variant: str = "zone"
+) -> dict[str, Any]:
+    # Keep textContent=None so SchemaVIZ renders its Konva-native Swiss-Grid header.
     return {
         "sourceTemplateId": None,
         "persistedTemplateId": None,
@@ -778,6 +864,7 @@ def _group_style_draft(*, label: str, color: str) -> dict[str, Any]:
         "visualStyles": {},
         "dimensions": {},
         "typeSpecificData": {
+            "groupVariant": group_variant,
             "accent": color,
             "borderColor": color,
         },
@@ -1629,10 +1716,13 @@ def _build_steps_definition(
         if depth in (0, 1) and structural_children:
             step["groupMode"] = GROUP_MODE_GROUP
 
-    # Guardrail: never render a leaf step (no nested children) as an empty
+    # Guardrail 1: never render a leaf step (no nested children) as an empty
     # dashed group container. If a caller explicitly passed group_mode="group"
     # on a leaf (intending to nest it inside its parent), downgrade the leaf to
-    # a shaped card and ensure its parent is a group container instead.
+    # a shaped symbol/card and ensure its parent is a group container instead.
+    # Guardrail 2: at depth >= 2, avoid wrapping a single forward-FK target
+    # (e.g. Service -> Server) in an extra nested box — render a clean
+    # horizontal symbol chain inside the enclosing Application/Stack zone.
     for step_id, step in steps_by_id.items():
         if step_id == canonical_root or step["groupMode"] != GROUP_MODE_GROUP:
             continue
@@ -1651,6 +1741,10 @@ def _build_steps_definition(
                 and steps_by_id[parent_id]["groupMode"] == GROUP_MODE_NONE
             ):
                 steps_by_id[parent_id]["groupMode"] = GROUP_MODE_GROUP
+        elif depth_by_step.get(step_id, 0) >= 2 and all(
+            cid in forward_fk_step_ids for cid in structural_children
+        ):
+            step["groupMode"] = GROUP_MODE_NONE
 
     definition = normalize_generation_definition(
         {"rootStepId": canonical_root, "stepsById": steps_by_id},
@@ -1801,6 +1895,7 @@ def _compile_layout_and_diagnostics(
             model_cls,
             index=idx,
             is_breakout=(step["groupMode"] == GROUP_MODE_BREAKOUT),
+            is_root=(step_id == root_step_id),
         )
         color = override.get("color") or visuals["color"]
 
@@ -1822,13 +1917,26 @@ def _compile_layout_and_diagnostics(
         )
 
         if step["groupMode"] == GROUP_MODE_GROUP:
-            style_drafts[step_id] = _group_style_draft(label=label, color=color)
+            style_drafts[step_id] = _group_style_draft(
+                label=label,
+                color=color,
+                group_variant=visuals["group_variant"],
+            )
         else:
             sample_nodes = nodes_by_model_lower.get(model_ref.lower(), [])
             if "subtitle_fields" in override:
                 subtitle_fields = list(override["subtitle_fields"])
             elif model_cls is not None:
                 subtitle_fields = _pick_live_subtitle_fields(model_cls, sample_nodes)
+                # For icon-first nodes that already display a live status dot
+                # from `state`/`status`, prioritize richer descriptors (OS/type/usage)
+                # when available so the 2-line caption isn't redundant.
+                if (
+                    visuals["presentation"] == "icon-first"
+                    and len(subtitle_fields) >= 3
+                    and subtitle_fields[0].lower() in ("state", "status")
+                ):
+                    subtitle_fields = subtitle_fields[1:3]
             else:
                 subtitle_fields = []
 
@@ -1836,12 +1944,26 @@ def _compile_layout_and_diagnostics(
                 model_cls, sample_nodes, subtitle_fields
             )
             shape = override.get("shape") or visuals["shape"]
+            presentation = (
+                "subnet-bar"
+                if shape == "network" and visuals["presentation"] == "subnet-bar"
+                else visuals["presentation"]
+            )
+            has_numeric_ram = any(
+                isinstance((node.fields or {}).get(f), (int, float))
+                and not isinstance((node.fields or {}).get(f), bool)
+                and (node.fields or {}).get(f, 0) >= 1024
+                for node in sample_nodes
+                for f in ("ram", "memory", "memory_mb")
+            )
             style_drafts[step_id] = _card_style_draft(
                 label=label,
                 color=color,
                 title_field=title_field,
                 subtitle_fields=subtitle_fields,
                 shape=shape,
+                presentation=presentation,
+                use_computed_ram=has_numeric_ram,
             )
 
         if (

@@ -238,6 +238,11 @@ class AgentToolsTest(TestCase):
         subnet_draft = tpl.layout_settings["styleDrafts"]["infrastructure.Subnet"]
         self.assertIsNotNone(subnet_draft["textContent"])
         self.assertEqual(subnet_draft["typeSpecificData"]["shapeKey"], "network")
+        self.assertEqual(subnet_draft["typeSpecificData"]["presentation"], "subnet-bar")
+        net_draft = tpl.layout_settings["styleDrafts"]["infrastructure.Network"]
+        self.assertEqual(net_draft["typeSpecificData"]["groupVariant"], "network")
+        bg_draft = tpl.layout_settings["styleDrafts"]["infrastructure.BusinessGroup"]
+        self.assertEqual(bg_draft["typeSpecificData"]["groupVariant"], "tenant")
 
     def test_trivial_version_skipped_and_unit_hints_formatted(self):
         self.assertFalse(_is_informative_sample_value("version", "1"))
@@ -251,10 +256,24 @@ class AgentToolsTest(TestCase):
             title_field="name",
             subtitle_fields=["cpu", "ram"],
         )
-        sub_para = draft["textContent"]["root"]["children"][2]["children"]
+        # Icon-first cards omit the noisy eyebrow and keep 2 crisp lines: title + subtitle.
+        self.assertEqual(draft["typeSpecificData"]["presentation"], "icon-first")
+        sub_para = draft["textContent"]["root"]["children"][1]["children"]
         texts = [node.get("text") for node in sub_para if node["type"] == "text"]
         self.assertIn(" vCPU", texts)
         self.assertIn(" MB RAM", texts)
+
+        # When numeric RAM >= 1024 MB is detected, card references computed $ram (e.g. "16 GB").
+        gb_draft = _card_style_draft(
+            label="Flavor",
+            color="#64748B",
+            title_field="name",
+            subtitle_fields=["cpu", "ram"],
+            use_computed_ram=True,
+        )
+        gb_sub = gb_draft["textContent"]["root"]["children"][1]["children"]
+        paths = [node.get("path") for node in gb_sub if node["type"] == "data-reference"]
+        self.assertIn("$ram", paths)
 
     def test_list_accessible_models_filters_by_query(self):
         all_models = list_accessible_models(self.user)
