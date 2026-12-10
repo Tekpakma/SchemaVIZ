@@ -1,8 +1,9 @@
 /**
- * Multi-pass Canvas 2D architectural symbol & zone renderers following the
- * COSMOS Swiss-Grid + Icon-First design language (achromatic surfaces, crisp
- * 2-3px technical corners, single Telekom Magenta brand anchor on tenant root,
- * status dots only for live runtime state).
+ * Classic, pixel-aligned 24×24 architectural vector icon renderer (ISC-licensed
+ * Lucide icon geometry) + COSMOS Swiss-Grid zone containers for Konva Canvas 2D.
+ *
+ * Pure freestanding outline symbols with uniform 1.6px stroke — no nested
+ * shape-inside-shape clutter, sharp at every zoom level, Dark & Light parity.
  */
 
 import type { ResolvedTheme } from '@/features/theme/constants'
@@ -11,22 +12,221 @@ import type {
   CanvasNodeStatusTone,
 } from './model/types'
 
-export const ICON_FIRST_SYMBOL_SIZE = 48
-export const ICON_FIRST_TOP_PADDING = 4
-export const ICON_FIRST_TEXT_OFFSET_Y = 54
+export const ICON_FIRST_SYMBOL_SIZE = 38
+export const ICON_FIRST_TOP_PADDING = 8
+export const ICON_FIRST_TEXT_OFFSET_Y = 52
 export const SUBNET_BAR_TEXT_OFFSET_X = 36
+
+type SvgPrimitive =
+  | readonly ['path', { readonly d: string }]
+  | readonly [
+      'rect',
+      {
+        readonly x: number
+        readonly y: number
+        readonly width: number
+        readonly height: number
+        readonly rx?: number
+      },
+    ]
+  | readonly [
+      'circle',
+      { readonly cx: number; readonly cy: number; readonly r: number },
+    ]
+  | readonly [
+      'ellipse',
+      {
+        readonly cx: number
+        readonly cy: number
+        readonly rx: number
+        readonly ry: number
+      },
+    ]
+  | readonly [
+      'line',
+      {
+        readonly x1: number
+        readonly y1: number
+        readonly x2: number
+        readonly y2: number
+      },
+    ]
+
+// Classic 24×24 technical vector icons (Lucide v1.34.0, ISC license).
+const CLASSIC_ICONS: Record<string, ReadonlyArray<SvgPrimitive>> = {
+  // Classic 2U Server Rack (Lucide: server)
+  server: [
+    ['rect', { x: 2, y: 2, width: 20, height: 8, rx: 2 }],
+    ['rect', { x: 2, y: 14, width: 20, height: 8, rx: 2 }],
+    ['line', { x1: 6, y1: 6, x2: 6.01, y2: 6 }],
+    ['line', { x1: 6, y1: 18, x2: 6.01, y2: 18 }],
+  ],
+  // Classic Service Gear (Lucide: settings)
+  hexagon: [
+    [
+      'path',
+      {
+        d: 'M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915',
+      },
+    ],
+    ['circle', { cx: 12, cy: 12, r: 3 }],
+  ],
+  // Classic 3-Band Database Cylinder (Lucide: database)
+  cylinder: [
+    ['ellipse', { cx: 12, cy: 5, rx: 9, ry: 3 }],
+    ['path', { d: 'M3 5V19A9 3 0 0 0 21 19V5' }],
+    ['path', { d: 'M3 12A9 3 0 0 0 21 12' }],
+  ],
+  database: [
+    ['ellipse', { cx: 12, cy: 5, rx: 9, ry: 3 }],
+    ['path', { d: 'M3 5V19A9 3 0 0 0 21 19V5' }],
+    ['path', { d: 'M3 12A9 3 0 0 0 21 12' }],
+  ],
+  // Classic CPU Microchip for Flavors / Hardware Specs (Lucide: cpu)
+  pill: [
+    ['path', { d: 'M12 20v2' }],
+    ['path', { d: 'M12 2v2' }],
+    ['path', { d: 'M17 20v2' }],
+    ['path', { d: 'M17 2v2' }],
+    ['path', { d: 'M2 12h2' }],
+    ['path', { d: 'M2 17h2' }],
+    ['path', { d: 'M2 7h2' }],
+    ['path', { d: 'M20 12h2' }],
+    ['path', { d: 'M20 17h2' }],
+    ['path', { d: 'M20 7h2' }],
+    ['path', { d: 'M7 20v2' }],
+    ['path', { d: 'M7 2v2' }],
+    ['rect', { x: 4, y: 4, width: 16, height: 16, rx: 2 }],
+    ['rect', { x: 8, y: 8, width: 8, height: 8, rx: 1 }],
+  ],
+  chamfer: [
+    ['path', { d: 'M10 16h.01' }],
+    [
+      'path',
+      {
+        d: 'M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
+      },
+    ],
+    ['path', { d: 'M21.946 12.013H2.054' }],
+    ['path', { d: 'M6 16h.01' }],
+  ],
+  // Classic Traffic Distributor / Load Balancer (Lucide: split)
+  diamond: [
+    ['path', { d: 'M16 3h5v5' }],
+    ['path', { d: 'M8 3H3v5' }],
+    ['path', { d: 'M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3' }],
+    ['path', { d: 'm15 9 6-6' }],
+  ],
+  // Classic Security Shield (Lucide: shield)
+  shield: [
+    [
+      'path',
+      {
+        d: 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z',
+      },
+    ],
+  ],
+  // Classic 3-Layer Stack / Cluster (Lucide: layers)
+  stack: [
+    [
+      'path',
+      {
+        d: 'M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z',
+      },
+    ],
+    [
+      'path',
+      {
+        d: 'M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12',
+      },
+    ],
+    [
+      'path',
+      {
+        d: 'M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17',
+      },
+    ],
+  ],
+  // Classic Cloud (Lucide: cloud)
+  cloud: [
+    ['path', { d: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z' }],
+  ],
+  // Classic Message Queue (Lucide: gallery-horizontal-end)
+  queue: [
+    ['path', { d: 'M2 7v10' }],
+    ['path', { d: 'M6 5v14' }],
+    ['rect', { x: 10, y: 3, width: 12, height: 18, rx: 2 }],
+  ],
+  // Classic Document / Template (Lucide: file-text)
+  document: [
+    [
+      'path',
+      {
+        d: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z',
+      },
+    ],
+    ['path', { d: 'M14 2v5a1 1 0 0 0 1 1h5' }],
+    ['path', { d: 'M10 9H8' }],
+    ['path', { d: 'M16 13H8' }],
+    ['path', { d: 'M16 17H8' }],
+  ],
+  // Classic Folder / Package (Lucide: folder)
+  folder: [
+    [
+      'path',
+      {
+        d: 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z',
+      },
+    ],
+  ],
+  // Classic Gateway / Router Switch (Lucide: arrow-right-left)
+  gateway: [
+    ['path', { d: 'm16 3 4 4-4 4' }],
+    ['path', { d: 'M20 7H4' }],
+    ['path', { d: 'm8 21-4-4 4-4' }],
+    ['path', { d: 'M4 17h16' }],
+  ],
+  // Classic Actor / User (Lucide: user)
+  person: [
+    ['path', { d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' }],
+    ['circle', { cx: 12, cy: 7, r: 4 }],
+  ],
+  // Classic Subnet Tree (Lucide: network)
+  network: [
+    ['rect', { x: 16, y: 16, width: 6, height: 6, rx: 1 }],
+    ['rect', { x: 2, y: 16, width: 6, height: 6, rx: 1 }],
+    ['rect', { x: 9, y: 2, width: 6, height: 6, rx: 1 }],
+    ['path', { d: 'M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3' }],
+    ['path', { d: 'M12 12V8' }],
+  ],
+  // Classic Network Globe (Lucide: globe) — for VPC/Network group headers
+  globe: [
+    ['circle', { cx: 12, cy: 12, r: 10 }],
+    ['path', { d: 'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20' }],
+    ['path', { d: 'M2 12h20' }],
+  ],
+  // Classic Generic Component Box (Lucide: box)
+  default: [
+    [
+      'path',
+      {
+        d: 'M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z',
+      },
+    ],
+    ['path', { d: 'm3.3 7 8.7 5 8.7-5' }],
+    ['path', { d: 'M12 22V12' }],
+  ],
+}
 
 type Palette = {
   surface: string
   surfaceElevated: string
   surfaceRecessed: string
-  faceTop: string
-  faceSide: string
   stroke: string
   strokeStrong: string
   strokeSubtle: string
-  glyph: string
-  glyphMuted: string
+  iconStroke: string
+  iconFill: string
   text: string
   textMuted: string
   brand: string
@@ -36,16 +236,14 @@ type Palette = {
 
 const PALETTES: Record<ResolvedTheme, Palette> = {
   dark: {
-    surface: '#171717',
-    surfaceElevated: '#1f1f1f',
+    surface: '#141414',
+    surfaceElevated: '#1a1a1a',
     surfaceRecessed: '#101010',
-    faceTop: '#292929',
-    faceSide: '#1e1e1e',
-    stroke: '#525252',
+    stroke: '#444444',
     strokeStrong: '#6e6e6e',
     strokeSubtle: '#323232',
-    glyph: '#e5e5e5',
-    glyphMuted: '#9e9e9e',
+    iconStroke: '#d8d8d8',
+    iconFill: 'rgba(255, 255, 255, 0.04)',
     text: '#f5f5f5',
     textMuted: '#8e8e8e',
     brand: '#e20074',
@@ -59,15 +257,13 @@ const PALETTES: Record<ResolvedTheme, Palette> = {
   },
   light: {
     surface: '#ffffff',
-    surfaceElevated: '#f5f5f5',
-    surfaceRecessed: '#f3f3f3',
-    faceTop: '#e5e5e5',
-    faceSide: '#d4d4d4',
-    stroke: '#737373',
+    surfaceElevated: '#fafafa',
+    surfaceRecessed: '#f4f4f4',
+    stroke: '#bdbdbd',
     strokeStrong: '#404040',
-    strokeSubtle: '#d4d4d4',
-    glyph: '#262626',
-    glyphMuted: '#525252',
+    strokeSubtle: '#d8d8d8',
+    iconStroke: '#262626',
+    iconFill: 'rgba(0, 0, 0, 0.03)',
     text: '#111111',
     textMuted: '#666666',
     brand: '#e20074',
@@ -79,6 +275,28 @@ const PALETTES: Record<ResolvedTheme, Palette> = {
       stopped: '#757575',
     },
   },
+}
+
+const pathCache = new Map<string, Path2D>()
+
+function getCachedPath2D(d: string): Path2D | null {
+  if (typeof Path2D === 'undefined') return null
+  let cached = pathCache.get(d)
+  if (!cached) {
+    cached = new Path2D(d)
+    pathCache.set(d, cached)
+  }
+  return cached
+}
+
+function resolveUiFontFamily(): string {
+  if (typeof document !== 'undefined' && typeof getComputedStyle !== 'undefined') {
+    const resolved = getComputedStyle(document.documentElement)
+      .getPropertyValue('--font-sans')
+      .trim()
+    if (resolved) return resolved
+  }
+  return "'TeleNeo', 'Manrope', ui-sans-serif, system-ui, sans-serif"
 }
 
 function drawRoundedRectPath(
@@ -99,16 +317,82 @@ function drawRoundedRectPath(
   ctx.closePath()
 }
 
-function drawPolygonPath(
+function drawClassicIconPrimitives(
   ctx: CanvasRenderingContext2D,
-  points: ReadonlyArray<readonly [number, number]>,
+  primitives: ReadonlyArray<SvgPrimitive>,
+  ox: number,
+  oy: number,
+  size: number,
+  strokeColor: string,
+  lineWidth = 1.6,
+  subtleFill?: string,
 ) {
-  ctx.beginPath()
-  points.forEach(([px, py], i) => {
-    if (i === 0) ctx.moveTo(px, py)
-    else ctx.lineTo(px, py)
-  })
-  ctx.closePath()
+  const scale = size / 24
+  ctx.save()
+  ctx.translate(ox, oy)
+  ctx.scale(scale, scale)
+  ctx.strokeStyle = strokeColor
+  ctx.lineWidth = lineWidth
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+
+  for (const [tag, attrs] of primitives) {
+    if (tag === 'path') {
+      const path = getCachedPath2D(attrs.d)
+      if (path) {
+        if (subtleFill) {
+          ctx.fillStyle = subtleFill
+          ctx.fill(path)
+        }
+        ctx.stroke(path)
+      }
+    } else if (tag === 'rect') {
+      drawRoundedRectPath(
+        ctx,
+        attrs.x,
+        attrs.y,
+        attrs.width,
+        attrs.height,
+        attrs.rx ?? 0,
+      )
+      if (subtleFill) {
+        ctx.fillStyle = subtleFill
+        ctx.fill()
+      }
+      ctx.stroke()
+    } else if (tag === 'circle') {
+      ctx.beginPath()
+      ctx.arc(attrs.cx, attrs.cy, attrs.r, 0, Math.PI * 2)
+      if (subtleFill) {
+        ctx.fillStyle = subtleFill
+        ctx.fill()
+      }
+      ctx.stroke()
+    } else if (tag === 'ellipse') {
+      ctx.beginPath()
+      ctx.ellipse(
+        attrs.cx,
+        attrs.cy,
+        attrs.rx,
+        attrs.ry,
+        0,
+        0,
+        Math.PI * 2,
+      )
+      if (subtleFill) {
+        ctx.fillStyle = subtleFill
+        ctx.fill()
+      }
+      ctx.stroke()
+    } else if (tag === 'line') {
+      ctx.beginPath()
+      ctx.moveTo(attrs.x1, attrs.y1)
+      ctx.lineTo(attrs.x2, attrs.y2)
+      ctx.stroke()
+    }
+  }
+
+  ctx.restore()
 }
 
 function drawStatusDot(
@@ -120,7 +404,7 @@ function drawStatusDot(
 ) {
   ctx.save()
   ctx.beginPath()
-  ctx.arc(cx, cy, 4, 0, Math.PI * 2)
+  ctx.arc(cx, cy, 3.8, 0, Math.PI * 2)
   ctx.fillStyle = p.status[tone]
   ctx.fill()
   ctx.lineWidth = 1.5
@@ -130,10 +414,10 @@ function drawStatusDot(
 }
 
 // ---------------------------------------------------------------------------
-// 48×48 Multi-pass Architectural Symbols (Icon-First Nodes)
+// Freestanding Classic 24×24 Architecture Icons (Icon-First Nodes)
 // ---------------------------------------------------------------------------
 
-/** Draws an iconic 48×48 architectural symbol scaled to `size` at `(ox, oy)`. */
+/** Draws a pure, classic architectural vector icon scaled to `size` at `(ox, oy)`. */
 export function drawIconFirstSymbol(
   ctx: CanvasRenderingContext2D,
   shapeKey: string | undefined,
@@ -144,514 +428,23 @@ export function drawIconFirstSymbol(
   statusTone?: CanvasNodeStatusTone,
 ) {
   const p = PALETTES[theme]
-  const scale = size / 48
   const key = (shapeKey || 'default').toLowerCase()
+  const primitives = CLASSIC_ICONS[key] ?? CLASSIC_ICONS.default!
 
-  ctx.save()
-  ctx.translate(ox, oy)
-  ctx.scale(scale, scale)
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
+  drawClassicIconPrimitives(
+    ctx,
+    primitives,
+    ox,
+    oy,
+    size,
+    p.iconStroke,
+    1.5,
+    p.iconFill,
+  )
 
-  switch (key) {
-    case 'server': {
-      // 3D Isometric Server Node Cube + 2U Rack Blades
-      drawPolygonPath(ctx, [
-        [4, 12],
-        [12, 4],
-        [46, 4],
-        [38, 12],
-      ])
-      ctx.fillStyle = p.faceTop
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.3
-      ctx.stroke()
-
-      drawPolygonPath(ctx, [
-        [38, 12],
-        [46, 4],
-        [46, 38],
-        [38, 46],
-      ])
-      ctx.fillStyle = p.faceSide
-      ctx.fill()
-      ctx.stroke()
-
-      ctx.beginPath()
-      ctx.rect(4, 12, 34, 34)
-      ctx.fillStyle = p.surface
-      ctx.fill()
-      ctx.stroke()
-
-      // 2U Rack Blades
-      for (const bladeY of [18, 31]) {
-        drawRoundedRectPath(ctx, 9, bladeY, 24, 8.5, 1)
-        ctx.fillStyle = p.surfaceElevated
-        ctx.fill()
-        ctx.strokeStyle = p.glyphMuted
-        ctx.lineWidth = 1.05
-        ctx.stroke()
-
-        // Status LED + vent slit
-        ctx.beginPath()
-        ctx.arc(13.5, bladeY + 4.25, 1.15, 0, Math.PI * 2)
-        ctx.fillStyle = p.glyph
-        ctx.fill()
-
-        ctx.beginPath()
-        ctx.moveTo(18, bladeY + 4.25)
-        ctx.lineTo(29, bladeY + 4.25)
-        ctx.strokeStyle = p.glyphMuted
-        ctx.lineWidth = 1.1
-        ctx.stroke()
-      }
-      if (statusTone) drawStatusDot(ctx, 45, 5, statusTone, p)
-      break
-    }
-
-    case 'hexagon': {
-      // Technical Hexagon + Classic UML Component Glyph
-      drawPolygonPath(ctx, [
-        [24, 2],
-        [44, 13],
-        [44, 35],
-        [24, 46],
-        [4, 35],
-        [4, 13],
-      ])
-      ctx.fillStyle = p.surfaceElevated
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-
-      ctx.beginPath()
-      ctx.rect(17, 16, 16, 16)
-      ctx.fillStyle = p.surface
-      ctx.fill()
-      ctx.strokeStyle = p.glyph
-      ctx.lineWidth = 1.3
-      ctx.stroke()
-
-      for (const tabY of [19, 25.5]) {
-        ctx.beginPath()
-        ctx.rect(13, tabY, 6, 3.5)
-        ctx.fillStyle = p.surfaceElevated
-        ctx.fill()
-        ctx.strokeStyle = p.glyph
-        ctx.lineWidth = 1.2
-        ctx.stroke()
-      }
-      if (statusTone) drawStatusDot(ctx, 42, 11, statusTone, p)
-      break
-    }
-
-    case 'cylinder':
-    case 'database': {
-      // True 3D Architectural Database Cylinder
-      ctx.beginPath()
-      ctx.moveTo(5, 10)
-      ctx.lineTo(5, 38)
-      ctx.ellipse(24, 38, 19, 6, 0, Math.PI, 0, true)
-      ctx.lineTo(43, 10)
-      ctx.closePath()
-      ctx.fillStyle = p.surface
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-
-      // Mid subtle contour ring
-      ctx.beginPath()
-      ctx.ellipse(24, 24, 19, 6, 0, 0, Math.PI, false)
-      ctx.strokeStyle = p.strokeSubtle
-      ctx.lineWidth = 1
-      ctx.stroke()
-
-      // Lighter top lid ellipse
-      ctx.beginPath()
-      ctx.ellipse(24, 10, 19, 6, 0, 0, Math.PI * 2)
-      ctx.fillStyle = p.faceTop
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-      if (statusTone) drawStatusDot(ctx, 42, 8, statusTone, p)
-      break
-    }
-
-    case 'pill':
-    case 'chamfer': {
-      // Chamfered Octagonal CPU Microchip Symbol (Flavors / Specs / Hardware)
-      drawPolygonPath(ctx, [
-        [10, 2],
-        [38, 2],
-        [46, 10],
-        [46, 38],
-        [38, 46],
-        [10, 46],
-        [2, 38],
-        [2, 10],
-      ])
-      ctx.fillStyle = p.surfaceElevated
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-
-      // CPU Die + Pins
-      drawRoundedRectPath(ctx, 16, 16, 16, 16, 1.5)
-      ctx.fillStyle = p.surface
-      ctx.fill()
-      ctx.strokeStyle = p.glyph
-      ctx.lineWidth = 1.35
-      ctx.stroke()
-
-      drawRoundedRectPath(ctx, 20.5, 20.5, 7, 7, 0.8)
-      ctx.fillStyle = p.faceTop
-      ctx.fill()
-
-      ctx.beginPath()
-      for (const offset of [20, 28]) {
-        ctx.moveTo(offset, 11.5)
-        ctx.lineTo(offset, 16)
-        ctx.moveTo(offset, 32)
-        ctx.lineTo(offset, 36.5)
-        ctx.moveTo(11.5, offset)
-        ctx.lineTo(16, offset)
-        ctx.moveTo(32, offset)
-        ctx.lineTo(36.5, offset)
-      }
-      ctx.strokeStyle = p.glyph
-      ctx.lineWidth = 1.3
-      ctx.stroke()
-      break
-    }
-
-    case 'diamond': {
-      // Load Balancer / Router Diamond + Split-Route Arrows
-      drawPolygonPath(ctx, [
-        [24, 2],
-        [46, 24],
-        [24, 46],
-        [2, 24],
-      ])
-      ctx.fillStyle = p.surfaceElevated
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-
-      ctx.beginPath()
-      ctx.moveTo(13, 24)
-      ctx.lineTo(23, 24)
-      ctx.lineTo(31, 16)
-      ctx.moveTo(23, 24)
-      ctx.lineTo(31, 32)
-      ctx.strokeStyle = p.glyph
-      ctx.lineWidth = 1.5
-      ctx.stroke()
-
-      for (const [cx, cy] of [
-        [32, 16],
-        [32, 32],
-      ] as const) {
-        ctx.beginPath()
-        ctx.arc(cx, cy, 2.2, 0, Math.PI * 2)
-        ctx.fillStyle = p.glyph
-        ctx.fill()
-      }
-      if (statusTone) drawStatusDot(ctx, 41, 13, statusTone, p)
-      break
-    }
-
-    case 'shield': {
-      // Security Group / Firewall Shield + Padlock
-      ctx.beginPath()
-      ctx.moveTo(24, 2)
-      ctx.lineTo(42, 9)
-      ctx.lineTo(42, 24)
-      ctx.quadraticCurveTo(42, 38, 24, 46)
-      ctx.quadraticCurveTo(6, 38, 6, 24)
-      ctx.lineTo(6, 9)
-      ctx.closePath()
-      ctx.fillStyle = p.surfaceElevated
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-
-      drawRoundedRectPath(ctx, 17, 22, 14, 10, 1.5)
-      ctx.fillStyle = p.surface
-      ctx.fill()
-      ctx.strokeStyle = p.glyph
-      ctx.lineWidth = 1.35
-      ctx.stroke()
-
-      ctx.beginPath()
-      ctx.moveTo(20, 22)
-      ctx.lineTo(20, 18.5)
-      ctx.arc(24, 18.5, 4, Math.PI, 0, false)
-      ctx.lineTo(28, 22)
-      ctx.strokeStyle = p.glyph
-      ctx.lineWidth = 1.35
-      ctx.stroke()
-      break
-    }
-
-    case 'stack': {
-      // 3-Layer Stacked Cube (COSMOS [data-stacked] style, proper painter order)
-      const layers: Array<[number, number, string, string]> = [
-        [13, 4, p.surfaceRecessed, p.strokeSubtle],
-        [8.5, 8.5, p.surface, p.stroke],
-        [4, 13, p.surfaceElevated, p.strokeStrong],
-      ]
-      for (const [lx, ly, fill, stroke] of layers) {
-        drawRoundedRectPath(ctx, lx, ly, 31, 31, 2.5)
-        ctx.fillStyle = fill
-        ctx.fill()
-        ctx.strokeStyle = stroke
-        ctx.lineWidth = 1.3
-        ctx.stroke()
-      }
-      ctx.beginPath()
-      ctx.moveTo(10, 24)
-      ctx.lineTo(29, 24)
-      ctx.moveTo(10, 31)
-      ctx.lineTo(24, 31)
-      ctx.strokeStyle = p.glyphMuted
-      ctx.lineWidth = 1.35
-      ctx.stroke()
-      break
-    }
-
-    case 'cloud': {
-      // Smooth Architectural Cloud
-      ctx.beginPath()
-      ctx.moveTo(11, 38)
-      ctx.lineTo(38, 38)
-      ctx.quadraticCurveTo(46, 38, 46, 30)
-      ctx.quadraticCurveTo(46, 22, 39, 21)
-      ctx.quadraticCurveTo(37, 10, 27, 10)
-      ctx.quadraticCurveTo(20, 10, 17, 15)
-      ctx.quadraticCurveTo(11, 13, 8, 19)
-      ctx.quadraticCurveTo(2, 21, 2, 29)
-      ctx.quadraticCurveTo(2, 38, 11, 38)
-      ctx.closePath()
-      ctx.fillStyle = p.surfaceElevated
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-      break
-    }
-
-    case 'queue': {
-      // Horizontal Pipe Cylinder with Shaded Cap
-      ctx.beginPath()
-      ctx.moveTo(9, 10)
-      ctx.lineTo(39, 10)
-      ctx.ellipse(39, 24, 6, 14, 0, -Math.PI / 2, Math.PI / 2, false)
-      ctx.lineTo(9, 38)
-      ctx.ellipse(9, 24, 6, 14, 0, Math.PI / 2, (3 * Math.PI) / 2, false)
-      ctx.closePath()
-      ctx.fillStyle = p.surface
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-
-      ctx.beginPath()
-      ctx.ellipse(39, 24, 6, 14, 0, 0, Math.PI * 2)
-      ctx.fillStyle = p.faceTop
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-      break
-    }
-
-    case 'document': {
-      // Clean Dog-Eared Architectural Spec / Template Document
-      drawPolygonPath(ctx, [
-        [7, 3],
-        [31, 3],
-        [41, 13],
-        [41, 45],
-        [7, 45],
-      ])
-      ctx.fillStyle = p.surfaceElevated
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.35
-      ctx.stroke()
-
-      drawPolygonPath(ctx, [
-        [31, 3],
-        [31, 13],
-        [41, 13],
-      ])
-      ctx.fillStyle = p.faceTop
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.2
-      ctx.stroke()
-
-      ctx.beginPath()
-      ctx.moveTo(13, 22)
-      ctx.lineTo(35, 22)
-      ctx.moveTo(13, 29)
-      ctx.lineTo(31, 29)
-      ctx.moveTo(13, 36)
-      ctx.lineTo(27, 36)
-      ctx.strokeStyle = p.glyphMuted
-      ctx.lineWidth = 1.3
-      ctx.stroke()
-      break
-    }
-
-    case 'folder': {
-      // Clean Tabbed Folder (Application / Package)
-      ctx.beginPath()
-      ctx.moveTo(4, 14)
-      ctx.lineTo(4, 9)
-      ctx.quadraticCurveTo(4, 6, 7, 6)
-      ctx.lineTo(19, 6)
-      ctx.lineTo(23, 12)
-      ctx.lineTo(42, 12)
-      ctx.quadraticCurveTo(44, 12, 44, 14)
-      ctx.lineTo(44, 41)
-      ctx.quadraticCurveTo(44, 43, 42, 43)
-      ctx.lineTo(6, 43)
-      ctx.quadraticCurveTo(4, 43, 4, 41)
-      ctx.closePath()
-      ctx.fillStyle = p.surfaceElevated
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.35
-      ctx.stroke()
-
-      // App grid inside
-      ctx.strokeStyle = p.glyph
-      ctx.lineWidth = 1.25
-      for (const [gx, gy] of [
-        [17, 21],
-        [25, 21],
-        [17, 29],
-        [25, 29],
-      ] as const) {
-        drawRoundedRectPath(ctx, gx, gy, 5.5, 5.5, 1)
-        ctx.stroke()
-      }
-      break
-    }
-
-    case 'gateway': {
-      // Clean Directional Chevron Banner
-      drawPolygonPath(ctx, [
-        [4, 8],
-        [34, 8],
-        [45, 24],
-        [34, 40],
-        [4, 40],
-        [12, 24],
-      ])
-      ctx.fillStyle = p.surfaceElevated
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-
-      ctx.beginPath()
-      ctx.moveTo(18, 24)
-      ctx.lineTo(31, 24)
-      ctx.moveTo(27, 19)
-      ctx.lineTo(32, 24)
-      ctx.lineTo(27, 29)
-      ctx.strokeStyle = p.glyph
-      ctx.lineWidth = 1.45
-      ctx.stroke()
-      break
-    }
-
-    case 'person': {
-      // Clean Neutral Actor Badge
-      ctx.beginPath()
-      ctx.arc(24, 24, 21, 0, Math.PI * 2)
-      ctx.fillStyle = p.surfaceElevated
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-
-      ctx.beginPath()
-      ctx.arc(24, 18, 6, 0, Math.PI * 2)
-      ctx.strokeStyle = p.glyph
-      ctx.lineWidth = 1.4
-      ctx.stroke()
-
-      ctx.beginPath()
-      ctx.arc(24, 38, 11, Math.PI * 1.15, Math.PI * 1.85, false)
-      ctx.stroke()
-      break
-    }
-
-    case 'network': {
-      // Clean Network Topology Icon Box (solid inner glyph, dashed outer frame)
-      drawRoundedRectPath(ctx, 4, 4, 40, 40, 4)
-      ctx.fillStyle = p.surfaceElevated
-      ctx.fill()
-      ctx.save()
-      ctx.setLineDash([4, 3])
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.35
-      ctx.stroke()
-      ctx.restore()
-
-      ctx.strokeStyle = p.glyph
-      ctx.lineWidth = 1.35
-      drawRoundedRectPath(ctx, 19, 12, 10, 6.5, 1)
-      ctx.stroke()
-      drawRoundedRectPath(ctx, 11, 29, 10, 6.5, 1)
-      ctx.stroke()
-      drawRoundedRectPath(ctx, 27, 29, 10, 6.5, 1)
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(24, 18.5)
-      ctx.lineTo(24, 24)
-      ctx.moveTo(16, 29)
-      ctx.lineTo(16, 24)
-      ctx.lineTo(32, 24)
-      ctx.lineTo(32, 29)
-      ctx.stroke()
-      break
-    }
-
-    default: {
-      // Clean Architectural Component Square
-      drawRoundedRectPath(ctx, 4, 4, 40, 40, 4)
-      ctx.fillStyle = p.surfaceElevated
-      ctx.fill()
-      ctx.strokeStyle = p.strokeStrong
-      ctx.lineWidth = 1.35
-      ctx.stroke()
-
-      drawRoundedRectPath(ctx, 14, 14, 20, 20, 2)
-      ctx.strokeStyle = p.glyph
-      ctx.lineWidth = 1.35
-      ctx.stroke()
-
-      ctx.beginPath()
-      ctx.arc(24, 24, 3, 0, Math.PI * 2)
-      ctx.fillStyle = p.glyph
-      ctx.fill()
-      if (statusTone) drawStatusDot(ctx, 42, 6, statusTone, p)
-      break
-    }
+  if (statusTone) {
+    drawStatusDot(ctx, ox + size - 1, oy + 3, statusTone, p)
   }
-
-  ctx.restore()
 }
 
 // ---------------------------------------------------------------------------
@@ -669,7 +462,6 @@ export function drawSubnetBarSurface(
   ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
 
-  // Crisp 2px flat bar
   drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, 2)
   ctx.fillStyle = p.surfaceElevated
   ctx.fill()
@@ -677,31 +469,20 @@ export function drawSubnetBarSurface(
   ctx.lineWidth = 1
   ctx.stroke()
 
-  // 3px vertical left bus line (monochrome neutral)
+  // 3px vertical left bus bar
   ctx.fillStyle = p.strokeStrong
   ctx.fillRect(0.5, 0.5, 3, h - 1)
 
-  // Clean 16x16 Subnet topology icon on left (NO broken dashed corners!)
-  const iy = Math.round((h - 15) / 2)
-  ctx.save()
-  ctx.translate(12, iy)
-  ctx.strokeStyle = p.glyphMuted
-  ctx.lineWidth = 1.3
-  drawRoundedRectPath(ctx, 5, 1, 5, 3.5, 0.8)
-  ctx.stroke()
-  drawRoundedRectPath(ctx, 0.5, 10.5, 5, 3.5, 0.8)
-  ctx.stroke()
-  drawRoundedRectPath(ctx, 9.5, 10.5, 5, 3.5, 0.8)
-  ctx.stroke()
-  ctx.beginPath()
-  ctx.moveTo(7.5, 4.5)
-  ctx.lineTo(7.5, 7.5)
-  ctx.moveTo(3, 10.5)
-  ctx.lineTo(3, 7.5)
-  ctx.lineTo(12, 7.5)
-  ctx.lineTo(12, 10.5)
-  ctx.stroke()
-  ctx.restore()
+  // Classic 16x16 Lucide Network icon on left
+  drawClassicIconPrimitives(
+    ctx,
+    CLASSIC_ICONS.network!,
+    12,
+    Math.round((h - 16) / 2),
+    16,
+    p.textMuted,
+    1.7,
+  )
 
   ctx.restore()
 }
@@ -720,7 +501,7 @@ export function drawArchitecturalGroupSurface(
   category?: string,
 ) {
   const p = PALETTES[theme]
-  const fontFamily = "'TeleNeo', 'Manrope', Inter, system-ui, sans-serif"
+  const fontFamily = resolveUiFontFamily()
   const cleanTitle = title.trim()
   const cleanCategory =
     category?.trim() &&
@@ -734,7 +515,6 @@ export function drawArchitecturalGroupSurface(
   ctx.textBaseline = 'middle'
 
   if (variant === 'tenant') {
-    // Root BusinessGroup / Tenant: crisp 3px corners, single Telekom Magenta 3x16 anchor, 1px header hairline
     const headerH = 38
     drawRoundedRectPath(ctx, 0.6, 0.6, w - 1.2, h - 1.2, 3)
     ctx.fillStyle = theme === 'dark' ? '#141414' : '#fafafa'
@@ -743,7 +523,6 @@ export function drawArchitecturalGroupSurface(
     ctx.lineWidth = 1.2
     ctx.stroke()
 
-    // Header separator hairline
     ctx.beginPath()
     ctx.moveTo(1, headerH)
     ctx.lineTo(w - 1, headerH)
@@ -755,27 +534,23 @@ export function drawArchitecturalGroupSurface(
     ctx.fillStyle = p.brand
     ctx.fillRect(14, 11, 3, 16)
 
-    // Title
     ctx.font = `700 13px ${fontFamily}`
     ctx.fillStyle = p.text
     ctx.textAlign = 'left'
     ctx.fillText(cleanTitle, 25, 19.5)
     const titleW = ctx.measureText(cleanTitle).width
 
-    // Quiet category label right beside title
     if (cleanCategory && 25 + titleW + 12 < w - 16) {
       ctx.font = `500 11px ${fontFamily}`
       ctx.fillStyle = p.textMuted
       ctx.fillText(cleanCategory, 25 + titleW + 10, 19.5)
     }
   } else if (variant === 'package') {
-    // Classic UML Package Tab for Applications / Modules
     const tabH = 20
     ctx.font = `700 10.5px ${fontFamily}`
     const measured = ctx.measureText(cleanTitle).width
     const tabW = Math.min(Math.max(measured + 28, 104), Math.max(104, w - 96))
 
-    // Tab trapezoid
     ctx.beginPath()
     ctx.moveTo(0.6, tabH)
     ctx.lineTo(0.6, 2)
@@ -788,20 +563,24 @@ export function drawArchitecturalGroupSurface(
     ctx.lineWidth = 1.1
     ctx.stroke()
 
-    // Main body below tab
-    drawRoundedRectPath(ctx, 0.6, tabH, w - 1.2, Math.max(20, h - tabH - 0.6), 2)
+    drawRoundedRectPath(
+      ctx,
+      0.6,
+      tabH,
+      w - 1.2,
+      Math.max(20, h - tabH - 0.6),
+      2,
+    )
     ctx.fillStyle = theme === 'dark' ? '#121212' : '#ffffff'
     ctx.fill()
     ctx.strokeStyle = p.strokeSubtle
     ctx.lineWidth = 1.1
     ctx.stroke()
 
-    // Title inside tab
     ctx.fillStyle = p.text
     ctx.textAlign = 'left'
     ctx.fillText(cleanTitle, 11, tabH / 2 + 1, tabW - 22)
 
-    // Quiet uppercase category right-aligned above body
     if (cleanCategory && w - tabW > 64) {
       ctx.font = `600 9px ${fontFamily}`
       ctx.fillStyle = p.textMuted
@@ -809,7 +588,6 @@ export function drawArchitecturalGroupSurface(
       ctx.fillText(cleanCategory.toUpperCase(), w - 10, tabH / 2 + 1)
     }
   } else if (variant === 'network') {
-    // Recessed dashed VPC / Network Zone
     drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, 2)
     ctx.fillStyle = p.surfaceRecessed
     ctx.fill()
@@ -820,29 +598,15 @@ export function drawArchitecturalGroupSurface(
     ctx.stroke()
     ctx.restore()
 
-    // Tiny crisp VPC icon (11x11)
-    ctx.save()
-    ctx.translate(11, 11)
-    ctx.strokeStyle = p.glyphMuted
-    ctx.lineWidth = 1.2
-    drawRoundedRectPath(ctx, 0.5, 0.5, 11, 11, 1.5)
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.moveTo(3.5, 6)
-    ctx.lineTo(8.5, 6)
-    ctx.moveTo(6, 3.5)
-    ctx.lineTo(6, 8.5)
-    ctx.stroke()
-    ctx.restore()
+    // Classic 13x13 Lucide Globe icon
+    drawClassicIconPrimitives(ctx, CLASSIC_ICONS.globe!, 11, 10.5, 13, p.textMuted, 1.7)
 
-    // Title
     ctx.font = `600 11px ${fontFamily}`
     ctx.fillStyle = p.text
     ctx.textAlign = 'left'
     const rightReserve = cleanCategory ? 52 : 14
-    ctx.fillText(cleanTitle, 29, 17, Math.max(40, w - 29 - rightReserve))
+    ctx.fillText(cleanTitle, 30, 17, Math.max(40, w - 30 - rightReserve))
 
-    // Quiet right-aligned tag
     if (cleanCategory) {
       ctx.font = `600 9px ${fontFamily}`
       ctx.fillStyle = p.textMuted
@@ -850,7 +614,6 @@ export function drawArchitecturalGroupSurface(
       ctx.fillText(cleanCategory.toUpperCase(), w - 10, 17)
     }
   } else {
-    // Clean solid neutral architectural zone
     const headerH = 34
     drawRoundedRectPath(ctx, 0.6, 0.6, w - 1.2, h - 1.2, 2)
     ctx.fillStyle = p.surface

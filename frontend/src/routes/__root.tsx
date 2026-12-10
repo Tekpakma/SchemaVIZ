@@ -58,6 +58,10 @@ export const Route = createRootRouteWithContext<{
         rel: 'stylesheet',
         href: appCss,
       },
+      {
+        rel: 'stylesheet',
+        href: '/brand.css',
+      },
       // Force the SchemaVIZ favicon across the app. The explicit ``icon``
       // link supersedes the browser's automatic ``/favicon.ico`` fetch in
       // every modern browser; ``shortcut icon`` covers legacy IE/Edge and

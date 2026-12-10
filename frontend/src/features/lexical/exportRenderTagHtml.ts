@@ -15,7 +15,7 @@ export const renderTagEditorStyle = {
   margin: 0,
   padding: 10,
   outline: 'none',
-  fontFamily: 'sans-serif',
+  fontFamily: "'TeleNeo', 'Manrope', sans-serif",
   fontSize: 12,
   lineHeight: 1.2,
   color: 'var(--foreground, rgb(0, 0, 0))',
@@ -33,7 +33,7 @@ export const renderTagCss = `
   width: 100%;
   margin: 0;
   padding: 10px;
-  font-family: sans-serif;
+  font-family: 'TeleNeo', 'Manrope', sans-serif;
   font-size: 12px;
   line-height: 1.2;
   color: rgb(0, 0, 0);

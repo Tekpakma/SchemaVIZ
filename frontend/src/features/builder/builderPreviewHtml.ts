@@ -10,7 +10,7 @@ import {
 } from '@/features/canvas/themeColors'
 import { escapeHtml } from '@/utils/html'
 
-const NODE_FONT = 'Inter, system-ui, sans-serif'
+const NODE_FONT = "'TeleNeo', 'Manrope', Inter, system-ui, sans-serif"
 const GROUP_FONT = 'ui-monospace, SFMono-Regular, Menlo, monospace'
 const FALLBACK_ACCENT = '#18181B'
 
