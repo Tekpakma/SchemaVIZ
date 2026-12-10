@@ -100,6 +100,33 @@ _SENSITIVE_FIELD_MARKERS = (
     "key",
     "hash",
 )
+_CORE_RELATION_MARKERS = (
+    "application",
+    "service",
+    "server",
+    "stack",
+    "cluster",
+    "network",
+    "subnet",
+    "flavor",
+    "load_balancer",
+    "balancer",
+    "database",
+    "storage",
+    "volume",
+    "security",
+    "firewall",
+    "region",
+    "zone",
+    "provider",
+    "cloud",
+    "environment",
+    "template",
+    "ip",
+    "port",
+    "gateway",
+    "queue",
+)
 _NOISY_RELATION_MARKERS = (
     "tag",
     "managed_file",
@@ -113,6 +140,12 @@ _NOISY_RELATION_MARKERS = (
     "schedule",
     "lock",
     "request",
+    "commercial",
+    "payment",
+    "billable",
+    "export_",
+    "notification",
+    "wikilink",
 )
 _IGNORED_DISPLAY_FIELDS = {
     "id",
@@ -1130,8 +1163,16 @@ def _collect_accessible_relations(
         seen.add(rel_name)
 
         lower = rel_name.lower()
-        is_noisy = any(marker in lower for marker in _NOISY_RELATION_MARKERS)
         target_ref = build_model_ref(related)
+        target_lower = target_ref.lower()
+        is_noisy = any(
+            marker in lower or marker in target_lower
+            for marker in _NOISY_RELATION_MARKERS
+        )
+        is_core = not is_noisy and any(
+            marker in lower or marker in target_lower
+            for marker in _CORE_RELATION_MARKERS
+        )
         is_many = bool(
             getattr(field, "many_to_many", False)
             or getattr(field, "one_to_many", False)
@@ -1148,12 +1189,14 @@ def _collect_accessible_relations(
                     else ("group" if is_many else "edge")
                 ),
                 "_noisy": is_noisy,
+                "_core": is_core,
             }
         )
 
-    relations.sort(key=lambda r: (r["_noisy"], r["relationship"]))
+    relations.sort(key=lambda r: (r["_noisy"], not r["_core"], r["relationship"]))
     for rel in relations:
         rel.pop("_noisy", None)
+        rel.pop("_core", None)
 
     return relations[:30]
 
@@ -1275,7 +1318,7 @@ def inspect_model_details(
         "inference_reason": visuals["reason"],
         "display_examples": display_examples,
         "fields": fields_info[:14],
-        "relations": _collect_accessible_relations(user, model)[:18],
+        "relations": _collect_accessible_relations(user, model)[:20],
     }
 
 
