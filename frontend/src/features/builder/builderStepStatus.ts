@@ -1,4 +1,4 @@
-import type { ParseKeys } from 'i18next'
+import type { ParseKeysWithoutVariables } from 'i18next'
 
 import { createTemplateTextContent } from '@/features/lexical/templateTextContent'
 import type {
@@ -15,15 +15,15 @@ export type BuilderStepStatusKind =
 
 export type BuilderStepStatus = {
   kind: BuilderStepStatusKind
-  labelKey: ParseKeys<'translation'>
-  hintKey: ParseKeys<'translation'>
+  labelKey: ParseKeysWithoutVariables<'translation'>
+  hintKey: ParseKeysWithoutVariables<'translation'>
 }
 
 const STATUS_KEYS: Record<
   BuilderStepStatusKind,
   {
-    hintKey: ParseKeys<'translation'>
-    labelKey: ParseKeys<'translation'>
+    hintKey: ParseKeysWithoutVariables<'translation'>
+    labelKey: ParseKeysWithoutVariables<'translation'>
   }
 > = {
   'needs-input': {

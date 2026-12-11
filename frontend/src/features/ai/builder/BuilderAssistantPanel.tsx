@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { ParseKeys, TFunction } from 'i18next'
+import type { ParseKeys, ParseKeysWithoutVariables, TFunction } from 'i18next'
 
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -37,7 +37,7 @@ const SUGGESTION_KEYS = [
   'assistant.suggestions.trim',
 ] as const satisfies ReadonlyArray<ParseKeys>
 
-const TOOL_LABEL_KEYS: Partial<Record<string, ParseKeys>> = {
+const TOOL_LABEL_KEYS: Partial<Record<string, ParseKeysWithoutVariables<'translation'>>> = {
   applyDiagramSpec: 'assistant.tools.applyDiagramSpec',
   findRecords: 'assistant.tools.findRecords',
   getModelDetails: 'assistant.tools.getModelDetails',
@@ -175,7 +175,9 @@ export function BuilderAssistantPanel({
     [],
   )
 
+  const [threadId] = useState(() => `builder-assistant-${crypto.randomUUID()}`)
   const { messages, sendMessage, isLoading, error, stop, clear } = useChat({
+    threadId,
     connection,
     tools,
   })

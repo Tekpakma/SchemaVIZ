@@ -2,8 +2,6 @@ import type { LexicalEditor } from 'lexical'
 import { $generateHtmlFromNodes } from '@lexical/html'
 import type { CSSProperties } from 'react'
 
-export const renderTagAccuracy = 'balanced'
-
 export const renderTagEditorStyle = {
   boxSizing: 'border-box',
   display: 'flex',

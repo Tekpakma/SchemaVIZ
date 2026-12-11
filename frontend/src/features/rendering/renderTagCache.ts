@@ -2,7 +2,6 @@ import { LRUCache } from 'lru-cache'
 import { layout } from 'render-tag'
 import type { CanvasNode } from '@/features/canvas/model/types'
 import type { ResolvedTheme } from '@/features/theme/constants'
-import { renderTagAccuracy } from '@/features/lexical/exportRenderTagHtml'
 import { SCHEMA_NODE_COLOR_SWAP } from '@/features/canvas/themeColors'
 
 type LayoutResult = ReturnType<typeof layout>
@@ -81,7 +80,6 @@ export function getRenderTagLayout(
   const result = layout({
     html,
     width: node.width,
-    accuracy: renderTagAccuracy,
   })
 
   cache.set(key, result)

@@ -22,13 +22,16 @@ const BuilderPreview = lazy(async () => {
 })
 
 const searchSchema = z.object({
-  embed: z.coerce.number().optional().default(0),
-  interactive: z.coerce.number().optional().default(0),
+  embed: z.coerce.number().optional(),
+  interactive: z.coerce.number().optional(),
   source: z.string().trim().min(1).optional(),
 })
 
+type GenerateSearch = z.infer<typeof searchSchema>
+
 export const Route = createFileRoute('/generate/$slug/$recordId')({
-  validateSearch: searchSchema,
+  validateSearch: (search: Record<string, unknown>): GenerateSearch =>
+    searchSchema.parse(search),
   ssr: false,
   loaderDeps: ({ search }) => ({
     embed: search.embed,
@@ -62,12 +65,13 @@ function GenerateViewPending() {
   )
 }
 
-function GenerateViewError({ error }: { error: Error }) {
+function GenerateViewError({ error }: { error: unknown }) {
   const { t } = useTranslation()
   const { embed } = Route.useSearch()
   // Inside an iframe the login redirect is suppressed, so the failure surfaces
   // here. Breaking out of the frame is the only way to complete a login.
   const embedded = embed === 1 || isFramedContext()
+  const errorMessage = error instanceof Error ? error.message : String(error)
 
   return (
     <div className="flex h-dvh w-dvw items-center justify-center bg-background p-6">
@@ -80,7 +84,7 @@ function GenerateViewError({ error }: { error: Error }) {
         <p className="text-[13px] text-muted-foreground">
           {embedded
             ? t('sharedGeneration.embedError.description')
-            : error.message}
+            : errorMessage}
         </p>
         {embedded ? (
           <Button asChild size="sm" variant="outline">

@@ -1,4 +1,4 @@
-import type { ParseKeys } from 'i18next'
+import type { ParseKeysWithoutVariables } from 'i18next'
 
 import type { SchemaRoute } from '@/api/contracts'
 import type {
@@ -98,8 +98,8 @@ export interface RecipeFilter {
 export interface RecipeStep {
   id: string
   kind: RecipeStepKind
-  title: ParseKeys<'translation'>
-  detail: ParseKeys<'translation'>
+  title: ParseKeysWithoutVariables<'translation'>
+  detail: ParseKeysWithoutVariables<'translation'>
 }
 
 /** Where a recipe came from when it was not built by hand. */

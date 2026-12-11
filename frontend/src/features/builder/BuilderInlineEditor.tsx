@@ -80,7 +80,6 @@ import { getCanvasNodeShapeDefinition } from '@/features/canvas/nodeShapes'
 import { useTheme } from '@/features/theme/useTheme'
 import {
   exportRenderTagHtml,
-  renderTagAccuracy,
   renderTagCss,
   renderTagEditorStyle,
 } from '@/features/lexical/exportRenderTagHtml'
@@ -460,8 +459,7 @@ function useInlineEditorCommit({
       html = exportRenderTagHtml(editor)
     })
     const contentHeight = Math.ceil(
-      layout({ html, width: node.width || 1, accuracy: renderTagAccuracy })
-        .height,
+      layout({ html, width: node.width || 1 }).height,
     )
     console.log('[BuilderInlineEditor] commit', {
       nodeId: node.id,

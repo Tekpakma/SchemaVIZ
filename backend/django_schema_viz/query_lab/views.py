@@ -6,6 +6,11 @@ from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.db import models
 from qlab.helpers import get_model_metadata
+try:
+    from qlab.helpers import is_excluded_field as _qlab_is_excluded_field
+except ImportError:  # django-qlab < 0.5
+    def _qlab_is_excluded_field(_model, _field_name: str) -> bool:
+        return False
 from qlab.mixins import NeighborhoodMixin, QLabMetadataMixin, QLabMixin
 from rest_framework import status
 from rest_framework.generics import GenericAPIView
@@ -94,6 +99,8 @@ class SchemaVizQLabBaseView(SchemaVizViewMixin, GenericAPIView):
         user = getattr(self.request, "user", None)
         fields: list[str] = []
         for field in model._meta.concrete_fields:
+            if _qlab_is_excluded_field(model, field.name):
+                continue
             if field.is_relation:
                 related = getattr(field, "related_model", None)
                 if related is None or not is_model_accessible_for_user(

@@ -17,7 +17,6 @@ import { useCanvasActions } from '@/store/canvasStore'
 import {
   exportRenderTagHtml,
   extractUnresolvedDeepPaths,
-  renderTagAccuracy,
   resolveDeepPathSpans,
 } from './exportRenderTagHtml'
 import { formatReferenceDisplayValue } from './dataReference/fieldValues'
@@ -112,7 +111,7 @@ function LexicalCommitPluginWithDataScope() {
     }
 
     const contentHeight = Math.ceil(
-      layout({ html, width: nodeWidth, accuracy: renderTagAccuracy }).height,
+      layout({ html, width: nodeWidth }).height,
     )
 
     commitNodeText({ id: nodeId, lexicalJson, html, contentHeight })
@@ -170,7 +169,7 @@ function LexicalCommitPluginSimple() {
     })
 
     const contentHeight = Math.ceil(
-      layout({ html, width: nodeWidth, accuracy: renderTagAccuracy }).height,
+      layout({ html, width: nodeWidth }).height,
     )
 
     commitNodeText({ id: nodeId, lexicalJson, html, contentHeight })
