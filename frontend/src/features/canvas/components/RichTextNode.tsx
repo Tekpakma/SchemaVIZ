@@ -28,10 +28,10 @@ import { memo, useCallback, useMemo } from 'react'
 import type { KonvaEventObject } from 'konva/lib/Node'
 import { getCanvasNodeShapeDefinition } from '../nodeShapes'
 import {
-  COMPONENT_TILE_TEXT_OFFSET_X,
   drawArchitecturalGroupSurface,
   drawComponentTileSurface,
   drawSubnetBarSurface,
+  ICON_FIRST_TEXT_OFFSET_Y,
   SUBNET_BAR_TEXT_OFFSET_X,
 } from '../architecturalSymbols'
 import type { NodeHighlightState } from '../architecturalSymbols'
@@ -893,33 +893,20 @@ export const RichTextNodeText = memo(function RichTextNodeText({
   const isNativeGroupHeader = Boolean(
     node?.kind === 'group' && node.styleOverrides?.groupTitle,
   )
-  const isHorizontalTile =
-    presentation === 'icon-first' || presentation === 'subnet-bar'
-  const textOffsetX =
-    presentation === 'icon-first'
-      ? COMPONENT_TILE_TEXT_OFFSET_X
-      : presentation === 'subnet-bar'
-        ? SUBNET_BAR_TEXT_OFFSET_X
-        : 0
-  const textRightPad =
-    presentation === 'icon-first'
-      ? 10
-      : presentation === 'subnet-bar'
-        ? 8
-        : 0
+  const isSubnetBar = presentation === 'subnet-bar'
   const textBoxWidth =
-    node && isHorizontalTile
-      ? Math.max(60, node.width - textOffsetX - textRightPad)
+    node && isSubnetBar
+      ? Math.max(60, node.width - SUBNET_BAR_TEXT_OFFSET_X - 8)
       : (node?.width ?? 0)
 
   const layoutResult = useMemo(() => {
     if (!node || isNativeGroupHeader) return null
-    const target = isHorizontalTile ? { ...node, width: textBoxWidth } : node
+    const target = isSubnetBar ? { ...node, width: textBoxWidth } : node
     return getRenderTagLayout(target, showResolved, resolvedTheme)
   }, [
     node,
     isNativeGroupHeader,
-    isHorizontalTile,
+    isSubnetBar,
     textBoxWidth,
     showResolved,
     resolvedTheme,
@@ -954,11 +941,25 @@ export const RichTextNodeText = memo(function RichTextNodeText({
     )
   }
 
-  if (isHorizontalTile) {
+  if (presentation === 'icon-first') {
     return (
-      <Group opacity={isTraceDimmed ? 0.42 : 1} listening={false}>
+      <Group opacity={isTraceDimmed ? 0.35 : 1} listening={false}>
         <RichTextNodeContent
-          x={node.x + textOffsetX}
+          x={node.x}
+          y={node.y + ICON_FIRST_TEXT_OFFSET_Y}
+          width={node.width}
+          height={Math.max(24, node.height - ICON_FIRST_TEXT_OFFSET_Y)}
+          layoutResult={layoutResult}
+        />
+      </Group>
+    )
+  }
+
+  if (isSubnetBar) {
+    return (
+      <Group opacity={isTraceDimmed ? 0.35 : 1} listening={false}>
+        <RichTextNodeContent
+          x={node.x + SUBNET_BAR_TEXT_OFFSET_X}
           y={node.y}
           width={textBoxWidth}
           height={node.height}

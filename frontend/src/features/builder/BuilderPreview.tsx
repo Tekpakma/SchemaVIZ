@@ -196,16 +196,15 @@ function BuilderPreviewLayerScaffold({
             (id) => nodes[id] && nodes[id].kind !== 'group',
           )
           if (allNonGroups && layer.nodeIds.length > 0) {
-            const padX = 16
-            const headerOffset = 38
-            const padBottom = 16
+            const padX = 8
+            const headerOffset = 34
             const frameX = bounds.minX - padX
             const frameY = Math.max(4, bounds.minY - headerOffset)
             const frameW = Math.max(
               LAYER_LABEL_MIN_WIDTH,
               bounds.maxX - bounds.minX + padX * 2,
             )
-            const frameH = bounds.maxY - frameY + padBottom
+            const frameH = 26
 
             return (
               <KonvaShape

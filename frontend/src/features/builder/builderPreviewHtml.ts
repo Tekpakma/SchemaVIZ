@@ -97,16 +97,18 @@ export function builderEditableTemplateNodeHtml(
       presentation === 'icon-first' ||
       presentation === 'subnet-bar',
   )
-  const isHorizontalTile =
-    presentation === 'subnet-bar' || presentation === 'icon-first'
-  const horizontalOverride = isHorizontalTile
-    ? '<style>.canvas-render-tag-root { text-align: left; padding: 2px 0; line-height: 1.32; }</style>'
-    : ''
+  const isSubnetBar = presentation === 'subnet-bar'
+  const isIconFirst = presentation === 'icon-first'
+  const layoutOverride = isSubnetBar
+    ? '<style>.canvas-render-tag-root { text-align: left; padding: 2px 0; line-height: 1.24; }</style>'
+    : isIconFirst
+      ? '<style>.canvas-render-tag-root { text-align: center; padding: 1px 2px; line-height: 1.22; }</style>'
+      : ''
   return `
-    <div style="font-family: ${NODE_FONT}; overflow: hidden; ${isHorizontalTile ? 'text-align: left;' : ''}">
+    <div style="font-family: ${NODE_FONT}; overflow: hidden; ${isSubnetBar ? 'text-align: left;' : ''}">
       ${isCustomShape ? '' : editableAccentBar(accent)}
       ${textContentHtml}
-      ${horizontalOverride}
+      ${layoutOverride}
     </div>
   `
 }

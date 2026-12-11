@@ -698,8 +698,8 @@ describe('generation preview graph', () => {
       presentation: 'icon-first',
     })
     expect(srvNode?.styleOverrides?.statusTone).toBeUndefined()
-    expect(srvNode?.width).toBe(204)
-    expect(srvNode?.height).toBe(56)
+    expect(srvNode?.width).toBe(148)
+    expect(srvNode?.height).toBe(84)
     expect(flvNode?.html).toContain('16 GB')
   })
 })

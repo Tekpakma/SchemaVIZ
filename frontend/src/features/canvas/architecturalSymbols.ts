@@ -12,11 +12,11 @@ import type {
   CanvasNodeStatusTone,
 } from './model/types'
 
-export const ICON_FIRST_SYMBOL_SIZE = 38
-export const ICON_FIRST_TOP_PADDING = 8
-export const ICON_FIRST_TEXT_OFFSET_Y = 52
+export const ICON_FIRST_SYMBOL_SIZE = 44
+export const ICON_FIRST_TOP_PADDING = 4
+export const ICON_FIRST_TEXT_OFFSET_Y = 51
 export const COMPONENT_TILE_TEXT_OFFSET_X = 48
-export const SUBNET_BAR_TEXT_OFFSET_X = 36
+export const SUBNET_BAR_TEXT_OFFSET_X = 34
 
 export type NodeHighlightState = 'none' | 'focus' | 'peer'
 
@@ -221,66 +221,82 @@ const CLASSIC_ICONS: Record<string, ReadonlyArray<SvgPrimitive>> = {
   ],
 }
 
-type CompartmentTone = {
-  fill: string
-  icon: string
-}
-
 type Palette = {
   surface: string
   surfaceElevated: string
-  surfaceHeader: string
-  surfaceTile: string
   surfaceRecessed: string
   stroke: string
   strokeStrong: string
   strokeSubtle: string
   strokeDivider: string
-  strokeDashed: string
+  vpcTint: string
+  vpcBorder: string
+  vpcText: string
+  vpcBadge: string
+  subnetFill: string
+  subnetBorder: string
+  subnetIconBg: string
+  subnetIconStroke: string
+  appFill: string
+  appBorder: string
+  appBadge: string
+  zoneBadge: string
   iconStroke: string
-  iconStrokeMuted: string
-  iconFill: string
   text: string
   textMuted: string
   brand: string
   canvasBg: string
-  compartment: Record<string, CompartmentTone>
   status: Record<CanvasNodeStatusTone, string>
 }
 
-// Pure neutral technical-drafting palette (no blue-slate SaaS tint).
-// Subtle muted ArchiMate/Visio tints appear ONLY in the narrow 38px left icon
-// compartment so node types read at a glance while keeping a classic diagram feel.
+// Official SAP BTP / AWS Reference Architecture stencil emblem colors.
+const EMBLEM_COLORS: Record<string, string> = {
+  server: '#c85a08',
+  hexagon: '#0f766e',
+  cylinder: '#1d4ed8',
+  database: '#1d4ed8',
+  pill: '#475569',
+  chamfer: '#475569',
+  diamond: '#6d28d9',
+  gateway: '#6d28d9',
+  shield: '#b91c1c',
+  cloud: '#0369a1',
+  stack: '#047857',
+  queue: '#be185d',
+  document: '#52525b',
+  folder: '#3b5bdb',
+  person: '#374151',
+  network: '#0f766e',
+  globe: '#0f766e',
+  default: '#334155',
+}
+
 const PALETTES: Record<ResolvedTheme, Palette> = {
   dark: {
     surface: '#161616',
-    surfaceElevated: '#1a1a1a',
-    surfaceHeader: '#212121',
-    surfaceTile: '#1f1f1f',
+    surfaceElevated: '#19191c',
     surfaceRecessed: '#131313',
-    stroke: '#4f4f4f',
-    strokeStrong: '#7a7a7a',
+    stroke: '#4d4d4d',
+    strokeStrong: '#d4d4d4',
     strokeSubtle: '#3c3c3c',
     strokeDivider: '#303030',
-    strokeDashed: '#555555',
-    iconStroke: '#d4d4d4',
-    iconStrokeMuted: '#999999',
-    iconFill: 'rgba(255, 255, 255, 0.03)',
-    text: '#efefef',
-    textMuted: '#969696',
+    vpcTint: 'rgba(15, 118, 110, 0.08)',
+    vpcBorder: '#2a8f85',
+    vpcText: '#5eead4',
+    vpcBadge: '#0f766e',
+    subnetFill: '#1a1e1e',
+    subnetBorder: '#2f5c57',
+    subnetIconBg: '#134e4a',
+    subnetIconStroke: '#5eead4',
+    appFill: '#18191d',
+    appBorder: '#4c5c96',
+    appBadge: '#3b5bdb',
+    zoneBadge: '#475569',
+    iconStroke: '#e5e5e5',
+    text: '#f0f0f0',
+    textMuted: '#9a9a9a',
     brand: '#e20074',
     canvasBg: '#111111',
-    compartment: {
-      server: { fill: '#23282e', icon: '#a6bdd4' },
-      hexagon: { fill: '#212926', icon: '#9bc4b4' },
-      cylinder: { fill: '#25242d', icon: '#b0b5d6' },
-      database: { fill: '#25242d', icon: '#b0b5d6' },
-      pill: { fill: '#292724', icon: '#c2b9a8' },
-      chamfer: { fill: '#292724', icon: '#c2b9a8' },
-      shield: { fill: '#2b2424', icon: '#cca3a3' },
-      cloud: { fill: '#22282b', icon: '#9ec0cc' },
-      default: { fill: '#262626', icon: '#d4d4d4' },
-    },
     status: {
       running: '#4ade80',
       warning: '#fbbf24',
@@ -291,32 +307,28 @@ const PALETTES: Record<ResolvedTheme, Palette> = {
   light: {
     surface: '#fafafa',
     surfaceElevated: '#ffffff',
-    surfaceHeader: '#f0f0f0',
-    surfaceTile: '#ffffff',
     surfaceRecessed: '#f5f5f5',
-    stroke: '#8a8a8a',
-    strokeStrong: '#404040',
-    strokeSubtle: '#b8b8b8',
-    strokeDivider: '#d4d4d4',
-    strokeDashed: '#737373',
+    stroke: '#9ca3af',
+    strokeStrong: '#1f2937',
+    strokeSubtle: '#d1d5db',
+    strokeDivider: '#e5e7eb',
+    vpcTint: 'rgba(15, 118, 110, 0.04)',
+    vpcBorder: '#0f766e',
+    vpcText: '#0f766e',
+    vpcBadge: '#0f766e',
+    subnetFill: '#ffffff',
+    subnetBorder: '#99c9c3',
+    subnetIconBg: '#ccfbf1',
+    subnetIconStroke: '#0f766e',
+    appFill: '#ffffff',
+    appBorder: '#8fa0d8',
+    appBadge: '#3b5bdb',
+    zoneBadge: '#475569',
     iconStroke: '#262626',
-    iconStrokeMuted: '#595959',
-    iconFill: 'rgba(0, 0, 0, 0.02)',
-    text: '#141414',
-    textMuted: '#595959',
+    text: '#171717',
+    textMuted: '#575757',
     brand: '#e20074',
     canvasBg: '#ffffff',
-    compartment: {
-      server: { fill: '#edf2f7', icon: '#335473' },
-      hexagon: { fill: '#ebf4f0', icon: '#23634e' },
-      cylinder: { fill: '#eef0f7', icon: '#3f4a75' },
-      database: { fill: '#eef0f7', icon: '#3f4a75' },
-      pill: { fill: '#f4f1ec', icon: '#635949' },
-      chamfer: { fill: '#f4f1ec', icon: '#635949' },
-      shield: { fill: '#f7eded', icon: '#7a3b3b' },
-      cloud: { fill: '#edf4f7', icon: '#2e5d6e' },
-      default: { fill: '#f2f2f2', icon: '#262626' },
-    },
     status: {
       running: '#16a34a',
       warning: '#d97706',
@@ -489,7 +501,6 @@ export function drawIconFirstSymbol(
     size,
     p.iconStroke,
     1.5,
-    p.iconFill,
   )
 
   if (statusTone) {
@@ -498,15 +509,36 @@ export function drawIconFirstSymbol(
 }
 
 /**
- * Draws a classic Visio / ArchiMate / SAP-style technical component block:
- * sharp 2px rectangle, flat neutral surface, 38px left icon compartment
- * separated by a 1px vertical hairline divider (no nested rounded icon-wells,
- * no drop shadows, no top glass highlight, no online status bubbles).
+ * Returns the exact geometry of the centered 44×44 cloud stencil emblem inside
+ * an `icon-first` node frame so orthogonal edges snap directly onto the emblem.
+ */
+export function getIconFirstEmblemRect(node: {
+  x: number
+  y: number
+  width: number
+  height: number
+}) {
+  const size = Math.min(ICON_FIRST_SYMBOL_SIZE, Math.max(28, node.width - 12))
+  return {
+    x: node.x + (node.width - size) / 2,
+    y: node.y + ICON_FIRST_TOP_PADDING,
+    width: size,
+    height: size,
+    cx: node.x + node.width / 2,
+    cy: node.y + ICON_FIRST_TOP_PADDING + size / 2,
+  }
+}
+
+/**
+ * Draws an official SAP BTP / AWS Reference Architecture stencil emblem:
+ * bold solid color-coded 44×44 rounded-4px square centered at the top of the
+ * node with a crisp white 24×24 Lucide vector icon inside and clean caption
+ * underneath (no outer SaaS card, no online status dot).
  */
 export function drawComponentTileSurface(
   ctx: CanvasRenderingContext2D,
   w: number,
-  h: number,
+  _h: number,
   shapeKey: string | undefined,
   theme: ResolvedTheme,
   _statusTone?: CanvasNodeStatusTone,
@@ -515,65 +547,46 @@ export function drawComponentTileSurface(
   const p = PALETTES[theme]
   const key = (shapeKey || 'default').toLowerCase()
   const primitives = CLASSIC_ICONS[key] ?? CLASSIC_ICONS.default!
-  const tone = p.compartment[key] ?? p.compartment.default!
-  const radius = 2
-  const dividerX = Math.min(38, Math.max(30, Math.round(w * 0.2)))
+  const emblemFill = EMBLEM_COLORS[key] ?? EMBLEM_COLORS.default!
+
+  const size = Math.min(ICON_FIRST_SYMBOL_SIZE, Math.max(28, w - 12))
+  const ex = (w - size) / 2
+  const ey = ICON_FIRST_TOP_PADDING
 
   ctx.save()
-  ctx.lineJoin = 'miter'
+  ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
 
-  // Flat body fill
-  drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, radius)
-  ctx.fillStyle = p.surfaceTile
+  // Optional crisp trace ring outside the emblem
+  if (highlight === 'focus' || highlight === 'peer') {
+    drawRoundedRectPath(ctx, ex - 3, ey - 3, size + 6, size + 6, 6)
+    ctx.strokeStyle = highlight === 'focus' ? p.brand : p.strokeStrong
+    ctx.lineWidth = highlight === 'focus' ? 2 : 1.4
+    ctx.stroke()
+  }
+
+  // Solid color-coded architectural emblem tile
+  drawRoundedRectPath(ctx, ex, ey, size, size, 4)
+  ctx.fillStyle = emblemFill
   ctx.fill()
 
-  // Left technical stencil compartment (clipped cleanly inside the 2px border)
-  ctx.save()
-  drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, radius)
-  ctx.clip()
-  ctx.fillStyle = tone.fill
-  ctx.fillRect(0.5, 0.5, dividerX, h - 1)
-  ctx.restore()
-
-  // Crisp 1px vertical compartment rule
-  ctx.beginPath()
-  ctx.moveTo(dividerX + 0.5, 1)
-  ctx.lineTo(dividerX + 0.5, h - 1)
-  ctx.strokeStyle = p.strokeDivider
-  ctx.lineWidth = 1
-  ctx.stroke()
-
-  // Crisp outer technical frame
-  drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, radius)
-  ctx.strokeStyle =
-    highlight === 'focus'
-      ? p.brand
-      : highlight === 'peer'
-        ? p.strokeStrong
-        : p.stroke
-  ctx.lineWidth = highlight === 'focus' ? 1.6 : highlight === 'peer' ? 1.3 : 1
-  ctx.stroke()
-
-  // Classic 18×18 outline symbol centered in left compartment
-  const iconSize = Math.min(18, Math.max(14, h - 22))
-  const iconOx = (dividerX - iconSize) / 2
-  const iconOy = (h - iconSize) / 2
+  // Crisp white technical vector glyph centered in the emblem
+  const iconSize = Math.round(size * 0.56)
   drawClassicIconPrimitives(
     ctx,
     primitives,
-    iconOx,
-    iconOy,
+    ex + (size - iconSize) / 2,
+    ey + (size - iconSize) / 2,
     iconSize,
-    highlight === 'focus' ? p.brand : tone.icon,
-    1.6,
+    '#ffffff',
+    1.85,
   )
 
   ctx.restore()
 }
 
 // ---------------------------------------------------------------------------
-// Flat Technical Subnet Bar (Classic Bus Strip)
+// AWS / SAP BTP-Style Subnet Strip (Flush Soft-Teal Icon Square + CIDR)
 // ---------------------------------------------------------------------------
 
 export function drawSubnetBarSurface(
@@ -584,34 +597,38 @@ export function drawSubnetBarSurface(
   highlight: NodeHighlightState = 'none',
 ) {
   const p = PALETTES[theme]
+  const iconBandW = 28
+
   ctx.save()
   ctx.lineJoin = 'miter'
   ctx.lineCap = 'round'
 
-  drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, 1.5)
-  ctx.fillStyle = p.surfaceTile
-  ctx.fill()
+  // Outer crisp rectangle
+  ctx.fillStyle = p.subnetFill
+  ctx.fillRect(0.5, 0.5, w - 1, h - 1)
+
+  // Flush-left soft-teal subnet icon square
+  ctx.fillStyle = p.subnetIconBg
+  ctx.fillRect(1, 1, iconBandW, h - 2)
+
+  // Crisp outer border
   ctx.strokeStyle =
     highlight === 'focus'
       ? p.brand
       : highlight === 'peer'
         ? p.strokeStrong
-        : p.strokeSubtle
-  ctx.lineWidth = highlight === 'focus' ? 1.5 : 1
-  ctx.stroke()
+        : p.subnetBorder
+  ctx.lineWidth = highlight === 'focus' ? 1.6 : 1
+  ctx.strokeRect(0.5, 0.5, w - 1, h - 1)
 
-  // 3px solid vertical left bus bar
-  ctx.fillStyle = highlight === 'focus' ? p.brand : p.strokeStrong
-  ctx.fillRect(0.5, 0.5, 3, h - 1)
-
-  // Classic 15×15 network symbol on left
+  // Classic 15×15 network-tree symbol centered in the left teal square
   drawClassicIconPrimitives(
     ctx,
     CLASSIC_ICONS.network!,
-    12,
+    Math.round((iconBandW - 15) / 2) + 0.5,
     Math.round((h - 15) / 2),
     15,
-    highlight === 'focus' ? p.brand : p.iconStrokeMuted,
+    highlight === 'focus' ? p.brand : p.subnetIconStroke,
     1.6,
   )
 
@@ -619,8 +636,30 @@ export function drawSubnetBarSurface(
 }
 
 // ---------------------------------------------------------------------------
-// Classic Technical Drafting Group Containers (Draw.io / Visio / UML style)
+// Official SAP BTP / AWS Reference Architecture Zone Containers
+// (Solid Colored Corner Badge + Clean Outline Frame — No Window Toolbars!)
 // ---------------------------------------------------------------------------
+
+function drawCornerBadge(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  bgColor: string,
+  iconKey: string,
+) {
+  ctx.fillStyle = bgColor
+  ctx.fillRect(0.5, 0.5, size, size)
+  const glyphSize = Math.round(size * 0.58)
+  const offset = (size - glyphSize) / 2 + 0.5
+  drawClassicIconPrimitives(
+    ctx,
+    CLASSIC_ICONS[iconKey] ?? CLASSIC_ICONS.default!,
+    offset,
+    offset,
+    glyphSize,
+    '#ffffff',
+    1.75,
+  )
+}
 
 export function drawArchitecturalGroupSurface(
   ctx: CanvasRenderingContext2D,
@@ -646,166 +685,102 @@ export function drawArchitecturalGroupSurface(
   ctx.textBaseline = 'middle'
 
   if (variant === 'tenant') {
-    const headerH = 36
-    drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, 2)
+    const badgeSize = 26
     ctx.fillStyle = p.surface
-    ctx.fill()
-
-    // Flat header strip
-    ctx.fillStyle = p.surfaceHeader
-    ctx.fillRect(1, 1, w - 2, headerH - 1)
-
-    // Crisp outer frame
-    drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, 2)
+    ctx.fillRect(0.5, 0.5, w - 1, h - 1)
     ctx.strokeStyle = p.stroke
-    ctx.lineWidth = 1.25
-    ctx.stroke()
+    ctx.lineWidth = 1.3
+    ctx.strokeRect(0.5, 0.5, w - 1, h - 1)
 
-    // Header bottom rule
-    ctx.beginPath()
-    ctx.moveTo(0.5, headerH + 0.5)
-    ctx.lineTo(w - 0.5, headerH + 0.5)
-    ctx.strokeStyle = p.strokeSubtle
-    ctx.lineWidth = 1
-    ctx.stroke()
-
-    // Classic 3px Telekom Magenta left stripe in header
-    ctx.fillStyle = p.brand
-    ctx.fillRect(0.5, 0.5, 3.5, headerH)
+    // Solid Telekom Magenta corner badge (AWS Account / SAP BTP Global Account style)
+    drawCornerBadge(ctx, badgeSize, p.brand, 'cloud')
 
     ctx.font = `700 13px ${fontFamily}`
     ctx.fillStyle = p.text
     ctx.textAlign = 'left'
-    const rightReserve = cleanCategory ? 120 : 16
-    ctx.fillText(cleanTitle, 14, headerH / 2 + 0.5, Math.max(60, w - 14 - rightReserve))
+    const titleX = badgeSize + 10
+    ctx.fillText(cleanTitle, titleX, badgeSize / 2 + 1, Math.max(60, w - titleX - 120))
+    const titleW = Math.min(ctx.measureText(cleanTitle).width, Math.max(60, w - titleX - 120))
 
-    if (cleanCategory && w > 190) {
-      ctx.font = `500 10px ${fontFamily}`
+    if (cleanCategory && titleX + titleW + 14 < w - 14) {
+      ctx.font = `500 10.5px ${fontFamily}`
       ctx.fillStyle = p.textMuted
-      ctx.textAlign = 'right'
-      ctx.fillText(`«${cleanCategory}»`, w - 12, headerH / 2 + 0.5)
+      ctx.fillText(cleanCategory, titleX + titleW + 10, badgeSize / 2 + 1.5)
     }
-  } else if (variant === 'package') {
-    const headerH = 28
-    drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, 2)
-    ctx.fillStyle = p.surfaceElevated
-    ctx.fill()
+  } else if (variant === 'network') {
+    const badgeSize = 24
+    ctx.fillStyle = p.vpcTint
+    ctx.fillRect(0.5, 0.5, w - 1, h - 1)
 
-    // Flat technical header strip
-    ctx.fillStyle = p.surfaceHeader
-    ctx.fillRect(1, 1, w - 2, headerH - 1)
+    ctx.save()
+    ctx.setLineDash([5, 3])
+    ctx.strokeStyle = p.vpcBorder
+    ctx.lineWidth = 1.2
+    ctx.strokeRect(0.5, 0.5, w - 1, h - 1)
+    ctx.restore()
 
-    // Crisp outer frame
-    drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, 2)
-    ctx.strokeStyle = p.stroke
-    ctx.lineWidth = 1.05
-    ctx.stroke()
+    // Solid VPC Teal corner badge
+    drawCornerBadge(ctx, badgeSize, p.vpcBadge, 'globe')
 
-    // Header bottom rule
-    ctx.beginPath()
-    ctx.moveTo(0.5, headerH + 0.5)
-    ctx.lineTo(w - 0.5, headerH + 0.5)
-    ctx.strokeStyle = p.strokeDivider
-    ctx.lineWidth = 1
-    ctx.stroke()
-
-    // Classic small UML/package folder icon
-    drawClassicIconPrimitives(
-      ctx,
-      CLASSIC_ICONS.folder!,
-      10,
-      Math.round((headerH - 12) / 2),
-      12,
-      p.iconStrokeMuted,
-      1.6,
-    )
-
-    ctx.font = `600 11.5px ${fontFamily}`
-    ctx.fillStyle = p.text
+    ctx.font = `700 11.5px ${fontFamily}`
+    ctx.fillStyle = p.vpcText
     ctx.textAlign = 'left'
-    const rightReserve = cleanCategory ? 96 : 14
-    ctx.fillText(cleanTitle, 28, headerH / 2 + 0.5, Math.max(40, w - 28 - rightReserve))
+    const titleX = badgeSize + 9
+    const rightReserve = cleanCategory ? 68 : 12
+    ctx.fillText(cleanTitle, titleX, badgeSize / 2 + 1, Math.max(40, w - titleX - rightReserve))
 
     if (cleanCategory && w > 170) {
       ctx.font = `500 9.5px ${fontFamily}`
       ctx.fillStyle = p.textMuted
       ctx.textAlign = 'right'
-      ctx.fillText(`«${cleanCategory}»`, w - 10, headerH / 2 + 0.5)
+      ctx.fillText(cleanCategory, w - 10, badgeSize / 2 + 1)
     }
-  } else if (variant === 'network') {
-    const headerH = 28
-    drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, 2)
-    ctx.fillStyle = p.surfaceRecessed
-    ctx.fill()
+  } else if (variant === 'package') {
+    const badgeSize = 24
+    ctx.fillStyle = p.appFill
+    ctx.fillRect(0.5, 0.5, w - 1, h - 1)
+    ctx.strokeStyle = p.appBorder
+    ctx.lineWidth = 1.15
+    ctx.strokeRect(0.5, 0.5, w - 1, h - 1)
 
-    ctx.save()
-    ctx.setLineDash([6, 4])
-    ctx.strokeStyle = p.strokeDashed
-    ctx.lineWidth = 1.1
-    ctx.stroke()
-    ctx.restore()
+    // Solid Application Indigo corner badge
+    drawCornerBadge(ctx, badgeSize, p.appBadge, 'stack')
 
-    // Simple horizontal header rule
-    ctx.beginPath()
-    ctx.moveTo(1, headerH + 0.5)
-    ctx.lineTo(w - 1, headerH + 0.5)
-    ctx.strokeStyle = p.strokeDivider
-    ctx.lineWidth = 1
-    ctx.stroke()
-
-    drawClassicIconPrimitives(
-      ctx,
-      CLASSIC_ICONS.globe!,
-      10,
-      Math.round((headerH - 13) / 2),
-      13,
-      p.iconStrokeMuted,
-      1.6,
-    )
-
-    ctx.font = `600 11.5px ${fontFamily}`
+    ctx.font = `700 11.5px ${fontFamily}`
     ctx.fillStyle = p.text
     ctx.textAlign = 'left'
-    const rightReserve = cleanCategory ? 82 : 14
-    ctx.fillText(cleanTitle, 29, headerH / 2 + 0.5, Math.max(40, w - 29 - rightReserve))
+    const titleX = badgeSize + 9
+    const rightReserve = cleanCategory ? 78 : 12
+    ctx.fillText(cleanTitle, titleX, badgeSize / 2 + 1, Math.max(40, w - titleX - rightReserve))
 
-    if (cleanCategory) {
+    if (cleanCategory && w > 170) {
       ctx.font = `500 9.5px ${fontFamily}`
       ctx.fillStyle = p.textMuted
       ctx.textAlign = 'right'
-      ctx.fillText(`«${cleanCategory}»`, w - 10, headerH / 2 + 0.5)
+      ctx.fillText(cleanCategory, w - 10, badgeSize / 2 + 1)
     }
   } else {
-    const headerH = 28
-    drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, 2)
+    const badgeSize = 24
     ctx.fillStyle = p.surfaceElevated
-    ctx.fill()
-
-    ctx.fillStyle = p.surfaceHeader
-    ctx.fillRect(1, 1, w - 2, headerH - 1)
-
-    drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, 2)
+    ctx.fillRect(0.5, 0.5, w - 1, h - 1)
     ctx.strokeStyle = p.stroke
-    ctx.lineWidth = 1.05
-    ctx.stroke()
+    ctx.lineWidth = 1.1
+    ctx.strokeRect(0.5, 0.5, w - 1, h - 1)
 
-    ctx.beginPath()
-    ctx.moveTo(0.5, headerH + 0.5)
-    ctx.lineTo(w - 0.5, headerH + 0.5)
-    ctx.strokeStyle = p.strokeDivider
-    ctx.lineWidth = 1
-    ctx.stroke()
+    drawCornerBadge(ctx, badgeSize, p.zoneBadge, 'default')
 
-    ctx.font = `600 11.5px ${fontFamily}`
+    ctx.font = `700 11.5px ${fontFamily}`
     ctx.fillStyle = p.text
     ctx.textAlign = 'left'
-    ctx.fillText(cleanTitle, 11, headerH / 2 + 0.5, Math.max(40, w - 90))
+    const titleX = badgeSize + 9
+    const rightReserve = cleanCategory ? 78 : 12
+    ctx.fillText(cleanTitle, titleX, badgeSize / 2 + 1, Math.max(40, w - titleX - rightReserve))
 
-    if (cleanCategory) {
+    if (cleanCategory && w > 170) {
       ctx.font = `500 9.5px ${fontFamily}`
       ctx.fillStyle = p.textMuted
       ctx.textAlign = 'right'
-      ctx.fillText(`«${cleanCategory}»`, w - 10, headerH / 2 + 0.5)
+      ctx.fillText(cleanCategory, w - 10, badgeSize / 2 + 1)
     }
   }
 
@@ -813,49 +788,34 @@ export function drawArchitecturalGroupSurface(
 }
 
 /**
- * Draws a plain classic technical dashed boundary around a root-level
- * lookup/breakout column (e.g. "Flavors") with a clean flat title — no
- * rounded pill counters or SaaS chrome.
+ * Draws a minimal, clean column header (tracked uppercase title + subtle 1px
+ * underline — NO enclosing box!) above a root-level lookup/breakout tier like
+ * "FLAVORS".
  */
 export function drawBreakoutLayerColumnFrame(
   ctx: CanvasRenderingContext2D,
   w: number,
-  h: number,
+  _h: number,
   theme: ResolvedTheme,
   title: string,
   _count: number,
 ) {
   const p = PALETTES[theme]
   const fontFamily = resolveUiFontFamily()
-  const headerH = 26
 
   ctx.save()
-  ctx.lineJoin = 'miter'
-  ctx.lineCap = 'round'
   ctx.textBaseline = 'middle'
+  ctx.font = `700 10.5px ${fontFamily}`
+  ctx.fillStyle = p.textMuted
+  ctx.textAlign = 'center'
+  ctx.fillText(title.trim().toUpperCase(), w / 2, 11, Math.max(40, w - 12))
 
-  drawRoundedRectPath(ctx, 0.5, 0.5, w - 1, h - 1, 2)
-  ctx.fillStyle = p.surfaceRecessed
-  ctx.fill()
-
-  ctx.save()
-  ctx.setLineDash([4, 4])
+  ctx.beginPath()
+  ctx.moveTo(12, 22.5)
+  ctx.lineTo(w - 12, 22.5)
   ctx.strokeStyle = p.strokeSubtle
   ctx.lineWidth = 1
   ctx.stroke()
-  ctx.restore()
-
-  ctx.beginPath()
-  ctx.moveTo(1, headerH + 0.5)
-  ctx.lineTo(w - 1, headerH + 0.5)
-  ctx.strokeStyle = p.strokeDivider
-  ctx.lineWidth = 1
-  ctx.stroke()
-
-  ctx.font = `600 10.5px ${fontFamily}`
-  ctx.fillStyle = p.textMuted
-  ctx.textAlign = 'left'
-  ctx.fillText(title.trim(), 11, headerH / 2 + 0.5, Math.max(40, w - 22))
 
   ctx.restore()
 }

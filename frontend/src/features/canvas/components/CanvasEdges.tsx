@@ -15,6 +15,7 @@ import type {
   EdgeId,
 } from '@/features/canvas/model/types'
 import { createFallbackEdgeRoute } from '../layoutAdapters'
+import { getIconFirstEmblemRect } from '../architecturalSymbols'
 import {
   getParentNodeIdByNodeId,
   isRenderableCanvasEdge,
@@ -124,17 +125,120 @@ function resolveEdgeFontFamily(): string {
   return "'TeleNeo', 'Manrope', ui-sans-serif, system-ui, sans-serif"
 }
 
+const EMBLEM_GAP = 2.5
+
+function isIconFirstNode(node: CanvasNode | undefined): node is CanvasNode {
+  return Boolean(
+    node &&
+      node.kind !== 'group' &&
+      node.styleOverrides?.presentation === 'icon-first',
+  )
+}
+
+/**
+ * Snaps the start/end of an orthogonal ELK route directly onto the 44×44 cloud
+ * stencil emblem boundary of any `icon-first` endpoint (instead of stopping at
+ * the wider invisible caption bounding box), while keeping every segment strictly
+ * orthogonal and preserving ELK's obstacle-free routing channels.
+ */
+export function snapRouteToEmblemAnchors(
+  points: ReadonlyArray<CanvasPoint>,
+  sourceNode: CanvasNode | undefined,
+  targetNode: CanvasNode | undefined,
+): Array<CanvasPoint> {
+  if (points.length < 2) return points.map((p) => ({ ...p }))
+
+  const srcIsEmblem = isIconFirstNode(sourceNode)
+  const dstIsEmblem = isIconFirstNode(targetNode)
+  if (!srcIsEmblem && !dstIsEmblem) {
+    return points.map((p) => ({ ...p }))
+  }
+
+  const pts = points.map((p) => ({ ...p }))
+  const sEm = srcIsEmblem ? getIconFirstEmblemRect(sourceNode) : null
+  const tEm = dstIsEmblem ? getIconFirstEmblemRect(targetNode) : null
+
+  // Straight 2-point horizontal segment (most intra-app & direct Server->Flavor routes)
+  if (pts.length === 2 && Math.abs(pts[0]!.y - pts[1]!.y) < 1) {
+    const goingRight = pts[1]!.x >= pts[0]!.x
+    if (sEm && tEm && Math.abs(sEm.cy - tEm.cy) < 2) {
+      pts[0]!.y = sEm.cy
+      pts[1]!.y = sEm.cy
+      pts[0]!.x = goingRight ? sEm.x + sEm.width + EMBLEM_GAP : sEm.x - EMBLEM_GAP
+      pts[1]!.x = goingRight ? tEm.x - EMBLEM_GAP : tEm.x + tEm.width + EMBLEM_GAP
+      return pts
+    }
+    if (sEm && !tEm && targetNode) {
+      const y = Math.min(
+        targetNode.y + targetNode.height - 6,
+        Math.max(targetNode.y + 6, sEm.cy),
+      )
+      pts[0]!.y = y
+      pts[1]!.y = y
+      pts[0]!.x = goingRight ? sEm.x + sEm.width + EMBLEM_GAP : sEm.x - EMBLEM_GAP
+      return pts
+    }
+    if (!sEm && tEm && sourceNode) {
+      const y = Math.min(
+        sourceNode.y + sourceNode.height - 6,
+        Math.max(sourceNode.y + 6, tEm.cy),
+      )
+      pts[0]!.y = y
+      pts[1]!.y = y
+      pts[1]!.x = goingRight ? tEm.x - EMBLEM_GAP : tEm.x + tEm.width + EMBLEM_GAP
+      return pts
+    }
+  }
+
+  // Multi-point orthogonal route (adjust first and/or last orthogonal leg)
+  if (sEm) {
+    if (Math.abs(pts[0]!.y - pts[1]!.y) < 1) {
+      const goingRight = pts[1]!.x >= pts[0]!.x
+      pts[0]!.x = goingRight ? sEm.x + sEm.width + EMBLEM_GAP : sEm.x - EMBLEM_GAP
+      pts[0]!.y = sEm.cy
+      pts[1]!.y = sEm.cy
+    } else if (Math.abs(pts[0]!.x - pts[1]!.x) < 1 && pts[1]!.y < pts[0]!.y) {
+      pts[0]!.y = sEm.y - EMBLEM_GAP
+    }
+  }
+
+  if (tEm) {
+    const n = pts.length
+    if (Math.abs(pts[n - 2]!.y - pts[n - 1]!.y) < 1) {
+      const arrivingFromLeft = pts[n - 1]!.x >= pts[n - 2]!.x
+      pts[n - 1]!.x = arrivingFromLeft
+        ? tEm.x - EMBLEM_GAP
+        : tEm.x + tEm.width + EMBLEM_GAP
+      pts[n - 1]!.y = tEm.cy
+      pts[n - 2]!.y = tEm.cy
+    } else if (
+      Math.abs(pts[n - 2]!.x - pts[n - 1]!.x) < 1 &&
+      pts[n - 1]!.y >= pts[n - 2]!.y
+    ) {
+      pts[n - 1]!.y = tEm.y - EMBLEM_GAP
+    }
+  }
+
+  return pts
+}
+
 function getEdgeRoute(
   edge: CanvasEdge,
   nodes: Record<string, CanvasNode>,
   flowDirection: CanvasFlowDirection,
   layoutOptions: ReturnType<typeof useCanvasLayoutOptions>,
 ): Array<CanvasPoint> | null {
-  if (edge.routePoints && edge.routePoints.length >= 2) {
-    return edge.routePoints
-  }
+  const raw =
+    edge.routePoints && edge.routePoints.length >= 2
+      ? edge.routePoints
+      : createFallbackEdgeRoute(edge, nodes, flowDirection, layoutOptions)
+  if (!raw) return null
 
-  return createFallbackEdgeRoute(edge, nodes, flowDirection, layoutOptions)
+  return snapRouteToEmblemAnchors(
+    raw,
+    nodes[edge.sourceNodeId],
+    nodes[edge.targetNodeId],
+  )
 }
 
 function getRouteMidpoint(points: Array<CanvasPoint>): CanvasPoint {

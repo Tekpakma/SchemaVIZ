@@ -469,22 +469,34 @@ function getSizedNodeFrame(
   presentation?: CanvasNodePresentation,
 ) {
   if (presentation === 'icon-first') {
-    const isLegacyTallDefault =
+    const isStandardEmblemDefault =
       !dimensions.width ||
       !dimensions.height ||
-      ((dimensions.width === 164 || dimensions.width === 148) &&
-        (dimensions.height === 98 || dimensions.height === 84))
-    if (isLegacyTallDefault) {
-      return { width: 204, height: 56 }
+      ((dimensions.width === 164 ||
+        dimensions.width === 148 ||
+        dimensions.width === 204 ||
+        dimensions.width === 208) &&
+        (dimensions.height === 98 ||
+          dimensions.height === 84 ||
+          dimensions.height === 56 ||
+          dimensions.height === 60))
+    if (isStandardEmblemDefault) {
+      return { width: 148, height: 84 }
     }
   }
   if (presentation === 'subnet-bar') {
-    const isLegacySubnetDefault =
+    const isStandardSubnetDefault =
       !dimensions.width ||
       !dimensions.height ||
-      (dimensions.width === 224 && dimensions.height === 60)
-    if (isLegacySubnetDefault) {
-      return { width: 226, height: 52 }
+      ((dimensions.width === 224 ||
+        dimensions.width === 226 ||
+        dimensions.width === 228) &&
+        (dimensions.height === 60 ||
+          dimensions.height === 56 ||
+          dimensions.height === 52 ||
+          dimensions.height === 46))
+    if (isStandardSubnetDefault) {
+      return { width: 224, height: 46 }
     }
   }
   return {
@@ -702,8 +714,8 @@ export function getGenerationPreviewCanvasGraph(
       const groupHeaderHeight = usesCustomGroupHtml
         ? GENERATION_GROUP_LABEL_HEIGHT
         : groupVariant === 'tenant'
-          ? 38
-          : 30
+          ? 32
+          : 28
       const groupStyleOverrides: CanvasNodeStyleOverrides = {
         ...(recipeAccent ? { borderColor: recipeAccent } : {}),
         ...(!usesCustomGroupHtml
