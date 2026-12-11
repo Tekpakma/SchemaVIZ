@@ -552,6 +552,121 @@ class DrawingExportViewTests(APITestCase):
         self.assertEqual(child_geometry.get("x"), "60")
         self.assertEqual(child_geometry.get("y"), "70")
 
+    def test_drawio_export_renders_architectural_stencils_nested_groups_and_ports(self):
+        # Deliberately pass child group before parent group to test topological sort
+        xml = export_drawing_to_drawio(
+            react_flow_state={
+                "nodes": [
+                    {
+                        "id": "app-1",
+                        "type": "group",
+                        "parentId": "bg-1",
+                        "position": {"x": 640, "y": 44},
+                        "positionAbsolute": {"x": 656, "y": 76},
+                        "width": 432,
+                        "height": 160,
+                        "data": {
+                            "groupVariant": "package",
+                            "groupTitle": "SHCC - fci0402",
+                            "groupCategory": "Application",
+                        },
+                    },
+                    {
+                        "id": "bg-1",
+                        "type": "group",
+                        "position": {"x": 16, "y": 32},
+                        "positionAbsolute": {"x": 16, "y": 32},
+                        "width": 1120,
+                        "height": 600,
+                        "data": {
+                            "groupVariant": "tenant",
+                            "groupTitle": "fci0402",
+                            "groupCategory": "Business Group",
+                        },
+                    },
+                    {
+                        "id": "srv-1",
+                        "type": "box",
+                        "parentId": "app-1",
+                        "position": {"x": 240, "y": 40},
+                        "positionAbsolute": {"x": 896, "y": 116},
+                        "width": 148,
+                        "height": 84,
+                        "data": {
+                            "shape": "server",
+                            "presentation": "icon-first",
+                            "label": "fcishcc0101\nlinux · Prod",
+                        },
+                    },
+                    {
+                        "id": "sub-1",
+                        "type": "box",
+                        "parentId": "bg-1",
+                        "position": {"x": 36, "y": 80},
+                        "positionAbsolute": {"x": 52, "y": 112},
+                        "width": 224,
+                        "height": 46,
+                        "data": {
+                            "shape": "network",
+                            "presentation": "subnet-bar",
+                            "label": "fci0402-subnet-dmz003\nDMZ · 192.168.183.192/26",
+                        },
+                    },
+                ],
+                "edges": [
+                    {
+                        "id": "e1",
+                        "source": "srv-1",
+                        "target": "sub-1",
+                        "sourceHandle": "srv-1:port:RIGHT",
+                        "targetHandle": "sub-1:port:LEFT",
+                        "type": "elk",
+                        "style": {"stroke": "#a3a3a3", "strokeWidth": 1.4},
+                    }
+                ],
+                "viewport": {"x": 0, "y": 0},
+            },
+            lexical_state={},
+            background="#0f0f0f",
+        )
+
+        root = ET.fromstring(xml)
+        cells = {c.get("id"): c for c in root.findall(".//mxCell")}
+        bg_cell = next(c for c in cells.values() if "fci0402" in (c.get("value") or "") and "Business Group" in (c.get("value") or ""))
+        app_cell = next(c for c in cells.values() if "SHCC - fci0402" in (c.get("value") or ""))
+        srv_cell = next(c for c in cells.values() if "fcishcc0101" in (c.get("value") or ""))
+        sub_cell = next(c for c in cells.values() if "fci0402-subnet-dmz003" in (c.get("value") or ""))
+        edge_cell = next(c for c in cells.values() if c.get("edge") == "1")
+
+        # Nested parent chain works even when input order was reversed
+        self.assertEqual(app_cell.get("parent"), bg_cell.get("id"))
+        self.assertEqual(srv_cell.get("parent"), app_cell.get("id"))
+
+        # Native AWS4 group containers with visible top-left labels & dark fontColor
+        self.assertIn("shape=mxgraph.aws4.group;", bg_cell.get("style", ""))
+        self.assertIn("strokeColor=#e20074;", bg_cell.get("style", ""))
+        self.assertIn("fontColor=#f0f0f0;", bg_cell.get("style", ""))
+        self.assertIn("verticalAlign=top;align=left;", app_cell.get("style", ""))
+
+        # Icon-first server becomes centered 44x44 native emblem with caption below
+        self.assertIn("shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.ec2;", srv_cell.get("style", ""))
+        self.assertIn("fillColor=#c85a08;", srv_cell.get("style", ""))
+        self.assertIn("verticalLabelPosition=bottom;", srv_cell.get("style", ""))
+        srv_geo = srv_cell.find("mxGeometry")
+        self.assertEqual(srv_geo.get("width"), "44")
+        self.assertEqual(srv_geo.get("height"), "44")
+        self.assertEqual(srv_geo.get("x"), "292")  # 240 + (148 - 44) / 2
+        self.assertEqual(srv_geo.get("y"), "44")   # 40 + 4
+
+        # Subnet bar uses clean dark teal styling + light text
+        self.assertIn("strokeColor=#2f5c57;", sub_cell.get("style", ""))
+        self.assertIn("fontColor=#f0f0f0;", sub_cell.get("style", ""))
+
+        # Edge preserves explicit RIGHT -> LEFT port anchors + crisp arrowhead
+        self.assertIn("exitX=1;exitY=0.5;exitDx=0;exitDy=0;", edge_cell.get("style", ""))
+        self.assertIn("entryX=0;entryY=0.5;entryDx=0;entryDy=0;", edge_cell.get("style", ""))
+        self.assertIn("endArrow=block;endFill=1;", edge_cell.get("style", ""))
+
     # ------------------------------------------------------------------
     # Shape rendering tests
     # ------------------------------------------------------------------

@@ -10,6 +10,7 @@ import type {
   CanvasPortSide,
 } from './model/types'
 import { createFallbackEdgeRoute, resolveEdgePortSide } from './layoutAdapters'
+import { snapRouteToEmblemAnchors } from './components/CanvasEdges'
 import { getCanvasNodeShapeDefinition } from './nodeShapes'
 import {
   CANVAS_EDGE_COLOR_FALLBACK,
@@ -138,6 +139,22 @@ function createNodeData(
     data.modelId = node.recordId
   }
 
+  if (node.styleOverrides?.presentation) {
+    data.presentation = node.styleOverrides.presentation
+  }
+
+  if (node.styleOverrides?.groupVariant) {
+    data.groupVariant = node.styleOverrides.groupVariant
+  }
+
+  if (node.styleOverrides?.groupTitle) {
+    data.groupTitle = node.styleOverrides.groupTitle
+  }
+
+  if (node.styleOverrides?.groupCategory) {
+    data.groupCategory = node.styleOverrides.groupCategory
+  }
+
   return data
 }
 
@@ -246,15 +263,22 @@ function createElkSections(points: Array<CanvasPoint>) {
 }
 
 function getEdgeRoutePoints(edge: CanvasEdge, snapshot: CanvasExportSnapshot) {
-  if (edge.routePoints && edge.routePoints.length >= 2) {
-    return edge.routePoints
+  const raw =
+    edge.routePoints && edge.routePoints.length >= 2
+      ? edge.routePoints
+      : createFallbackEdgeRoute(
+          edge,
+          snapshot.nodesById,
+          snapshot.flowDirection,
+          snapshot.layoutOptions,
+        )
+  if (!raw) {
+    return null
   }
-
-  return createFallbackEdgeRoute(
-    edge,
-    snapshot.nodesById,
-    snapshot.flowDirection,
-    snapshot.layoutOptions,
+  return snapRouteToEmblemAnchors(
+    raw,
+    snapshot.nodesById[edge.sourceNodeId],
+    snapshot.nodesById[edge.targetNodeId],
   )
 }
 
