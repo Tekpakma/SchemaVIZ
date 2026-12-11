@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
-import { Text as KonvaText } from 'react-konva'
+import { Shape as KonvaShape, Text as KonvaText } from 'react-konva'
 
+import { drawBreakoutLayerColumnFrame } from '@/features/canvas/architecturalSymbols'
 import { CanvasSurface } from '@/features/canvas/components/CanvasSurface'
 import { getCanvasFitViewportForFrames } from '@/features/canvas/fitView'
 import { CanvasHelperLinesProvider } from '@/features/canvas/hooks/useCanvasHelperLines'
@@ -60,8 +61,9 @@ function getLayerBounds(
   const minX = Math.min(...frames.map((node) => node.x))
   const maxX = Math.max(...frames.map((node) => node.x + node.width))
   const minY = Math.min(...frames.map((node) => node.y))
+  const maxY = Math.max(...frames.map((node) => node.y + node.height))
 
-  return { maxX, minX, minY }
+  return { maxX, maxY, minX, minY }
 }
 
 // ---------------------------------------------------------------------------
@@ -184,6 +186,50 @@ function BuilderPreviewLayerScaffold({
         }
         const bounds = getLayerBounds(layer, nodes)
         if (!bounds) return null
+
+        // In read-only /generate views, frame floating root-level lookup/breakout
+        // layers (e.g. "FLAVORS") inside a subtle COSMOS Swiss-Grid column card
+        // so breakout tiles sit in a cohesive architectural tier instead of
+        // floating under tiny bare monospace text.
+        if (hideDefaultPlaceholders && !layer.textContent) {
+          const allNonGroups = layer.nodeIds.every(
+            (id) => nodes[id] && nodes[id].kind !== 'group',
+          )
+          if (allNonGroups && layer.nodeIds.length > 0) {
+            const padX = 16
+            const headerOffset = 38
+            const padBottom = 16
+            const frameX = bounds.minX - padX
+            const frameY = Math.max(4, bounds.minY - headerOffset)
+            const frameW = Math.max(
+              LAYER_LABEL_MIN_WIDTH,
+              bounds.maxX - bounds.minX + padX * 2,
+            )
+            const frameH = bounds.maxY - frameY + padBottom
+
+            return (
+              <KonvaShape
+                key={layer.id}
+                x={frameX}
+                y={frameY}
+                width={frameW}
+                height={frameH}
+                listening={false}
+                perfectDrawEnabled={false}
+                sceneFunc={(context, shape) => {
+                  drawBreakoutLayerColumnFrame(
+                    context._context,
+                    shape.width(),
+                    shape.height(),
+                    resolvedTheme,
+                    layer.label,
+                    layer.nodeIds.length,
+                  )
+                }}
+              />
+            )
+          }
+        }
 
         const columnWidth = Math.max(
           LAYER_LABEL_MIN_WIDTH,

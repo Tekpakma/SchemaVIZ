@@ -57,10 +57,10 @@ export const ELK_BUILDER_PREVIEW: LayoutOptions = {
   'elk.layered.layering.strategy': 'INTERACTIVE',
   'elk.layered.crossingMinimization.forceNodeModelOrder': 'true',
   'elk.padding': '[top=32,left=16,bottom=16,right=16]',
-  'elk.spacing.nodeNode': '20',
-  'elk.layered.spacing.nodeNodeBetweenLayers': '48',
-  'elk.layered.spacing.edgeNodeBetweenLayers': '24',
-  'elk.layered.spacing.edgeEdgeBetweenLayers': '12',
+  'elk.spacing.nodeNode': '24',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '76',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '28',
+  'elk.layered.spacing.edgeEdgeBetweenLayers': '16',
 }
 
 const ELK_BUILDER_PREVIEW_COMMON: LayoutOptions = {

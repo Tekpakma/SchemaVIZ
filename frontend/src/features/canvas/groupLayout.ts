@@ -165,6 +165,10 @@ export function resolveGroupLayoutOptions(
         'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
         'elk.padding': getGroupPaddingOption(topPadding, policy),
         'elk.spacing.nodeNode': String(policy.gapX),
+        'elk.layered.layering.strategy': 'INTERACTIVE',
+        'elk.layered.spacing.nodeNodeBetweenLayers': '64',
+        'elk.layered.spacing.edgeNodeBetweenLayers': '24',
+        'elk.layered.spacing.edgeEdgeBetweenLayers': '16',
       },
     }
   }
@@ -188,6 +192,9 @@ export function resolveGroupLayoutOptions(
   if (algorithm === 'layered') {
     layoutOptions['elk.edgeRouting'] = 'ORTHOGONAL'
     layoutOptions['elk.direction'] = direction
+    layoutOptions['elk.layered.spacing.nodeNodeBetweenLayers'] = '64'
+    layoutOptions['elk.layered.spacing.edgeNodeBetweenLayers'] = '24'
+    layoutOptions['elk.layered.spacing.edgeEdgeBetweenLayers'] = '16'
   }
 
   return { layoutOptions, strategy }

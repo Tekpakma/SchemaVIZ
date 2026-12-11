@@ -593,6 +593,87 @@ describe('layoutAdapters', () => {
     expect(srvElk?.ports?.length).toBeGreaterThan(0)
   })
 
+  it('separates edge-free infrastructure zones left and edge-bearing apps right inside nested containers', () => {
+    const baseGroup: CanvasNode = {
+      id: 'bg',
+      kind: 'group',
+      shape: 'group',
+      layoutMode: 'auto',
+      x: 0,
+      y: 0,
+      width: 220,
+      height: 120,
+      lexicalJson: '',
+      html: '',
+      contentHeight: 40,
+      groupLayout: { strategy: 'nested' },
+      version: 1,
+    }
+    const netGroup: CanvasNode = {
+      ...baseGroup,
+      id: 'net',
+      parentGroupId: 'bg',
+      groupLayout: { strategy: 'auto' },
+    }
+    const appGroup: CanvasNode = {
+      ...baseGroup,
+      id: 'app',
+      parentGroupId: 'bg',
+      groupLayout: { strategy: 'nested' },
+    }
+    const leafBase: CanvasNode = {
+      id: 'sub',
+      kind: 'generation',
+      shape: 'box',
+      layoutMode: 'auto',
+      parentGroupId: 'net',
+      x: 0,
+      y: 0,
+      width: 228,
+      height: 56,
+      lexicalJson: '',
+      html: '',
+      contentHeight: 0,
+      version: 1,
+    }
+    const srvNode: CanvasNode = { ...leafBase, id: 'srv', parentGroupId: 'app' }
+    const flvNode: CanvasNode = {
+      ...leafBase,
+      id: 'flv',
+      parentGroupId: undefined,
+    }
+
+    const elkGraph = createElkGraph({
+      nodesById: {
+        bg: baseGroup,
+        net: netGroup,
+        app: appGroup,
+        sub: leafBase,
+        srv: srvNode,
+        flv: flvNode,
+      },
+      nodeOrder: ['bg', 'net', 'sub', 'app', 'srv', 'flv'],
+      childIdsByGroupId: { bg: ['net', 'app'], net: ['sub'], app: ['srv'] },
+      edgesById: {
+        e1: {
+          id: 'e1',
+          sourceNodeId: 'srv',
+          targetNodeId: 'flv',
+          kind: 'default',
+        },
+      },
+      edgeOrder: ['e1'],
+      flowDirection: 'LR',
+    })
+
+    const bgElk = elkGraph.children?.find((c) => c.id === 'bg')
+    const netElk = bgElk?.children?.find((c) => c.id === 'net')
+    const appElk = bgElk?.children?.find((c) => c.id === 'app')
+    expect(netElk?.x).toBe(0)
+    expect(appElk?.x).toBe(600)
+    expect(netElk?.layoutOptions?.['elk.aspectRatio']).toBe('0.72')
+  })
+
   it('ignores placeholder ELK edge label positions so route midpoint fallback can render labels', () => {
     const laidOutGraph: ElkNode = {
       id: 'root',

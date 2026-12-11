@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -34,6 +35,7 @@ import { useCanvasHelperLines } from '../hooks/useCanvasHelperLines'
 import { useCanvasLayout } from '../hooks/useCanvasLayout'
 import { useCanvasMarqueeSelection } from '../hooks/useCanvasMarqueeSelection'
 import { useCanvasStageSize } from '../hooks/useCanvasStageSize'
+import { CanvasTraceProvider, useCanvasTrace } from '../hooks/useCanvasTrace'
 import { useCanvasViewportControls } from '../hooks/useCanvasViewportControls'
 import { useEnsureDefaultCanvasNode } from '../hooks/useEnsureDefaultCanvasNode'
 import type { CanvasNode, NodeId } from '../model/types'
@@ -135,7 +137,20 @@ function useFitWorldViewport(
   ])
 }
 
-export function CanvasSurface({
+export function CanvasSurface(props: CanvasSurfaceProps) {
+  const resolvedInteractionMode =
+    props.interactionMode ?? (props.readOnly ? 'static' : 'edit')
+  const canEditCanvas = resolvedInteractionMode === 'edit'
+  const canUseViewport = resolvedInteractionMode !== 'static'
+
+  return (
+    <CanvasTraceProvider enabled={!canEditCanvas && canUseViewport}>
+      <CanvasSurfaceInner {...props} />
+    </CanvasTraceProvider>
+  )
+}
+
+function CanvasSurfaceInner({
   backgroundLayer,
   canvasOverlay,
   exportOpen = false,
@@ -226,8 +241,21 @@ export function CanvasSurface({
   }, [isResizing, size])
   const nodeIds = useCanvasNodeIds()
   const nodesById = useCanvasNodes()
+  const { groupNodeIds, leafNodeIds } = useMemo(() => {
+    const groups: Array<NodeId> = []
+    const leaves: Array<NodeId> = []
+    for (const id of nodeIds) {
+      if (nodesById[id]?.kind === 'group') {
+        groups.push(id)
+      } else {
+        leaves.push(id)
+      }
+    }
+    return { groupNodeIds: groups, leafNodeIds: leaves }
+  }, [nodeIds, nodesById])
   const selectedNodeId = useSelectedNodeId()
   const { selectNode, startEditing } = useCanvasActions()
+  const { clearTrace } = useCanvasTrace()
   const { clearHelperLines } = useCanvasHelperLines()
   const { handleLayoutGraph, isLayoutPending } = useCanvasLayout(size)
   const {
@@ -312,24 +340,34 @@ export function CanvasSurface({
 
   const handleStagePointerDown = useCallback(
     (event: KonvaEventObject<MouseEvent>) => {
-      if (!canEditCanvas) return
+      if (!canEditCanvas) {
+        if (event.target === event.currentTarget) {
+          clearTrace()
+        }
+        return
+      }
 
       if (handleMarqueeMouseDown(event)) return
       if (event.target !== event.currentTarget) return
 
       selectNode(null)
     },
-    [canEditCanvas, handleMarqueeMouseDown, selectNode],
+    [canEditCanvas, clearTrace, handleMarqueeMouseDown, selectNode],
   )
 
   const handleStageTouchStart = useCallback(
     (event: KonvaEventObject<TouchEvent>) => {
-      if (!canEditCanvas) return
+      if (!canEditCanvas) {
+        if (event.target === event.currentTarget) {
+          clearTrace()
+        }
+        return
+      }
       if (event.target !== event.currentTarget) return
 
       selectNode(null)
     },
-    [canEditCanvas, selectNode],
+    [canEditCanvas, clearTrace, selectNode],
   )
 
   const handleStageDoubleClick = useCallback(
@@ -474,11 +512,8 @@ export function CanvasSurface({
               {backgroundLayer ? (
                 <Layer listening={false}>{backgroundLayer}</Layer>
               ) : null}
-              <Layer listening={false}>
-                <CanvasEdges />
-              </Layer>
               <Layer listening={canEditCanvas}>
-                {nodeIds.map((id: NodeId) => (
+                {groupNodeIds.map((id: NodeId) => (
                   <RichTextNode
                     key={id}
                     nodeId={id}
@@ -486,9 +521,23 @@ export function CanvasSurface({
                     readOnly={!canEditCanvas}
                   />
                 ))}
+                {groupNodeIds.map((id: NodeId) => (
+                  <RichTextNodeText key={id} nodeId={id} />
+                ))}
               </Layer>
               <Layer listening={false}>
-                {nodeIds.map((id: NodeId) => (
+                <CanvasEdges />
+              </Layer>
+              <Layer listening={canEditCanvas || canUseViewport}>
+                {leafNodeIds.map((id: NodeId) => (
+                  <RichTextNode
+                    key={id}
+                    nodeId={id}
+                    onDragEnd={handleNodeDragEnd}
+                    readOnly={!canEditCanvas}
+                  />
+                ))}
+                {leafNodeIds.map((id: NodeId) => (
                   <RichTextNodeText key={id} nodeId={id} />
                 ))}
               </Layer>

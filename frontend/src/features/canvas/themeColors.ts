@@ -38,7 +38,7 @@ export const CANVAS_HELPER_LINE_COLOR = '#e20074'
 // --- Edge colors (resolved via CSS variable at runtime) ---
 export const CANVAS_EDGE_COLOR_VARIABLE = '--canvas-edge'
 export const CANVAS_EDGE_COLOR_FALLBACK: Record<ResolvedTheme, string> = {
-  dark: '#8c8c8c',
+  dark: '#a3a3a3',
   light: '#525252',
 }
 

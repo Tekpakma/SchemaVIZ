@@ -845,11 +845,11 @@ def _card_style_draft(
         children.append(_lexical_paragraph(sub_children))
 
     if resolved_pres == "icon-first":
-        width = 164 if len(visible_subtitles) >= 2 else 148
-        height = 98 if visible_subtitles else 84
+        width = 204
+        height = 56
     elif resolved_pres == "subnet-bar":
-        width = 224
-        height = 60
+        width = 226
+        height = 52
     else:
         min_w, min_h = _SHAPE_MIN_SIZES.get(resolved_shape, (195, 64))
         base_w = 215 if len(visible_subtitles) >= 2 else 195

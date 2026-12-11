@@ -696,8 +696,10 @@ describe('generation preview graph', () => {
     expect(srvNode?.styleOverrides).toMatchObject({
       shapeKey: 'server',
       presentation: 'icon-first',
-      statusTone: 'running',
     })
+    expect(srvNode?.styleOverrides?.statusTone).toBeUndefined()
+    expect(srvNode?.width).toBe(204)
+    expect(srvNode?.height).toBe(56)
     expect(flvNode?.html).toContain('16 GB')
   })
 })

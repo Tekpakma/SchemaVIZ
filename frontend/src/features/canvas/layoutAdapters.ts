@@ -31,7 +31,6 @@ import type {
 import { escapeHtml } from '@/utils/html'
 import * as R from 'remeda'
 import { layout } from 'render-tag'
-import { renderTagAccuracy } from '@/features/lexical/exportRenderTagHtml'
 import {
   SCHEMA_NODE_FIELD_COLOR,
   SCHEMA_NODE_SUBTITLE_COLOR,
@@ -391,19 +390,10 @@ function createElkNode(
   node: CanvasNode,
   directional: boolean,
   directEdgeEndpointIds: ReadonlySet<NodeId>,
+  edgeSubtreeNodeIds: ReadonlySet<NodeId>,
+  parentIsNested = false,
 ): ElkNode {
   const childIds = getDirectChildIds(input, node.id)
-  const children = R.pipe(
-    childIds,
-    R.flatMap((childId) => {
-      const childNode = input.nodesById[childId]
-      if (!childNode) {
-        return []
-      }
-
-      return [createElkNode(input, childNode, directional, directEdgeEndpointIds)]
-    }),
-  )
 
   // Compound groups that have no edges attached directly to themselves must
   // NOT carry unused FIXED_SIDE ports: under `elk.hierarchyHandling:
@@ -411,7 +401,7 @@ function createElkNode(
   // edges and throws an NPE (`c.c.p`) inside HyperedgeCrossingsCounter when a
   // compound container also declares unused FIXED_SIDE ports.
   const isCompoundWithoutDirectEdges =
-    children.length > 0 && !directEdgeEndpointIds.has(node.id)
+    childIds.length > 0 && !directEdgeEndpointIds.has(node.id)
 
   const layoutOptions: LayoutOptions = isCompoundWithoutDirectEdges
     ? {}
@@ -426,17 +416,70 @@ function createElkNode(
   // treats it as a point and neighbours are placed on top of it.
   let width: number | undefined = node.width
   let height: number | undefined = node.height
+  let isNestedGroup = false
 
   if (node.kind === 'group') {
-    const { layoutOptions: groupOptions } = resolveGroupLayoutOptions(
+    const { layoutOptions: groupOptions, strategy } = resolveGroupLayoutOptions(
       node,
       hasInternalEdges(input, node.id, childIds),
       getElkDirectionForCanvasFlowDirection(input.flowDirection),
     )
+    isNestedGroup = strategy === 'nested'
     Object.assign(layoutOptions, groupOptions)
-    if (children.length > 0) {
+    // Edge-free rectpacking containers sitting beside stacked edge-bearing
+    // siblings inside a nested container (e.g. a Network zone with 14 Subnets
+    // next to stacked Applications) look far cleaner as a tall 2-column zone
+    // on the left than a wide horizontal banner wedged between Applications.
+    if (
+      parentIsNested &&
+      layoutOptions['elk.algorithm'] === 'rectpacking' &&
+      !node.groupLayout?.aspectRatio
+    ) {
+      layoutOptions['elk.aspectRatio'] = '0.72'
+    }
+    if (childIds.length > 0) {
       width = undefined
       height = undefined
+    }
+  }
+
+  const children = R.pipe(
+    childIds,
+    R.flatMap((childId) => {
+      const childNode = input.nodesById[childId]
+      if (!childNode) {
+        return []
+      }
+
+      return [
+        createElkNode(
+          input,
+          childNode,
+          directional,
+          directEdgeEndpointIds,
+          edgeSubtreeNodeIds,
+          isNestedGroup,
+        ),
+      ]
+    }),
+  )
+
+  // Inside a nested compound container (e.g. Tenant holding both edge-free
+  // Network zones and edge-bearing Application zones), hint INTERACTIVE
+  // layering so edge-free infrastructure zones sit cleanly in the left column
+  // (x = 0) and edge-bearing application stacks align cleanly in the right
+  // column (x = 600), eliminating empty left voids and wedged networks.
+  if (isNestedGroup && children.length >= 2) {
+    const hasEdgeFreeChild = children.some(
+      (child) => !edgeSubtreeNodeIds.has(child.id),
+    )
+    const hasEdgeBearingChild = children.some((child) =>
+      edgeSubtreeNodeIds.has(child.id),
+    )
+    if (hasEdgeFreeChild && hasEdgeBearingChild) {
+      for (const child of children) {
+        child.x = edgeSubtreeNodeIds.has(child.id) ? 600 : 0
+      }
     }
   }
 
@@ -564,9 +607,17 @@ export function createElkGraph(input: CanvasLayoutInput): ElkNode {
     }),
   )
   const directEdgeEndpointIds = new Set<NodeId>()
+  const edgeSubtreeNodeIds = new Set<NodeId>()
   for (const edge of validEdges) {
     directEdgeEndpointIds.add(edge.sourceNodeId)
     directEdgeEndpointIds.add(edge.targetNodeId)
+    for (const startId of [edge.sourceNodeId, edge.targetNodeId]) {
+      let current: NodeId | undefined = startId
+      while (current) {
+        edgeSubtreeNodeIds.add(current)
+        current = parentNodeIdByNodeId.get(current)
+      }
+    }
   }
 
   const rootChildren = R.pipe(
@@ -577,7 +628,16 @@ export function createElkGraph(input: CanvasLayoutInput): ElkNode {
         return []
       }
 
-      return [createElkNode(input, node, directional, directEdgeEndpointIds)]
+      return [
+        createElkNode(
+          input,
+          node,
+          directional,
+          directEdgeEndpointIds,
+          edgeSubtreeNodeIds,
+          false,
+        ),
+      ]
     }),
   )
 
@@ -898,7 +958,7 @@ export function measureGroupLabelHeight(html: string, width: number): number {
   if (!html) return 0
 
   try {
-    const result = layout({ html, width, accuracy: renderTagAccuracy })
+    const result = layout({ html, width })
     return result.height
   } catch {
     // render-tag requires DOMParser; fall back to a reasonable estimate

@@ -18,24 +18,24 @@ import {
 import { useTheme } from '@/features/theme/useTheme'
 import { drawLayout } from 'render-tag'
 import type { LayoutResult } from 'render-tag'
-import type { NodeId } from '@/features/canvas/model/types'
-import { memo, useCallback, useMemo } from 'react'
-import type { KonvaEventObject } from 'konva/lib/Node'
-import { getCanvasNodeShapeDefinition } from '../nodeShapes'
-import {
-  drawArchitecturalGroupSurface,
-  drawIconFirstSymbol,
-  drawSubnetBarSurface,
-  ICON_FIRST_SYMBOL_SIZE,
-  ICON_FIRST_TEXT_OFFSET_Y,
-  ICON_FIRST_TOP_PADDING,
-  SUBNET_BAR_TEXT_OFFSET_X,
-} from '../architecturalSymbols'
 import type {
   CanvasGroupVariant,
   CanvasNodePresentation,
   CanvasNodeStatusTone,
+  NodeId,
 } from '@/features/canvas/model/types'
+import { memo, useCallback, useMemo } from 'react'
+import type { KonvaEventObject } from 'konva/lib/Node'
+import { getCanvasNodeShapeDefinition } from '../nodeShapes'
+import {
+  COMPONENT_TILE_TEXT_OFFSET_X,
+  drawArchitecturalGroupSurface,
+  drawComponentTileSurface,
+  drawSubnetBarSurface,
+  SUBNET_BAR_TEXT_OFFSET_X,
+} from '../architecturalSymbols'
+import type { NodeHighlightState } from '../architecturalSymbols'
+import { useCanvasTrace } from '../hooks/useCanvasTrace'
 import type { ResolvedTheme } from '@/features/theme/constants'
 import { getRenderTagTextBounds } from '@/features/rendering/renderTagTextBounds'
 import { useNodeResizeTransformer } from '../hooks/useNodeResizeTransformer'
@@ -59,6 +59,7 @@ type RichTextNodeSurfaceProps = {
   shapeKey?: string
   presentation?: CanvasNodePresentation
   statusTone?: CanvasNodeStatusTone
+  highlight?: NodeHighlightState
   groupVariant?: CanvasGroupVariant
   groupTitle?: string
   groupCategory?: string
@@ -372,6 +373,7 @@ const RichTextNodeSurface = memo(function RichTextNodeSurface({
   shapeKey,
   presentation,
   statusTone,
+  highlight = 'none',
   groupVariant,
   groupTitle,
   groupCategory,
@@ -406,7 +408,7 @@ const RichTextNodeSurface = memo(function RichTextNodeSurface({
     )
   }
 
-  // 2. Icon-First 48x48 architectural symbol (no outer card box around caption)
+  // 2. COSMOS Architectural Component Tile (recessed icon well + crisp frame)
   if (presentation === 'icon-first') {
     return (
       <Shape
@@ -415,16 +417,14 @@ const RichTextNodeSurface = memo(function RichTextNodeSurface({
         perfectDrawEnabled={false}
         listening
         sceneFunc={(context, shape) => {
-          const symSize = Math.min(ICON_FIRST_SYMBOL_SIZE, shape.width() - 8)
-          const ox = (shape.width() - symSize) / 2
-          drawIconFirstSymbol(
+          drawComponentTileSurface(
             context._context,
+            shape.width(),
+            shape.height(),
             shapeKey,
-            ox,
-            ICON_FIRST_TOP_PADDING,
-            symSize,
             theme,
             statusTone,
+            highlight,
           )
         }}
         hitFunc={(context, shape) => {
@@ -451,6 +451,7 @@ const RichTextNodeSurface = memo(function RichTextNodeSurface({
             shape.width(),
             shape.height(),
             theme,
+            highlight,
           )
         }}
         hitFunc={(context, shape) => {
@@ -619,6 +620,12 @@ export const RichTextNode = memo(function RichTextNode({
   const selectedNodeIds = useSelectedNodeIds()
   const { startEditing, selectNode, moveNode } = useCanvasActions()
   const { snapFrame } = useCanvasHelperLines()
+  const {
+    enabled: traceEnabled,
+    trace,
+    setHoveredNodeId,
+    togglePinnedNodeId,
+  } = useCanvasTrace()
   const { resolvedTheme } = useTheme()
   const isSelected = selectedNodeIds.includes(nodeId)
 
@@ -698,6 +705,39 @@ export const RichTextNode = memo(function RichTextNode({
     onDragEnd?.()
   }
 
+  const isTraceInteractive = readOnly && traceEnabled && !isGroup
+  const traceHighlight: NodeHighlightState =
+    !isGroup && trace
+      ? trace.focusNodeId === node.id
+        ? 'focus'
+        : trace.hasConnectedEdges && trace.activeNodeIds.has(node.id)
+          ? 'peer'
+          : 'none'
+      : 'none'
+  const isTraceDimmed = Boolean(
+    !isGroup && trace?.hasConnectedEdges && !trace.activeNodeIds.has(node.id),
+  )
+
+  const handleTraceClick = (event: KonvaEventObject<MouseEvent | TouchEvent>) => {
+    if (!isTraceInteractive) return
+    event.cancelBubble = true
+    togglePinnedNodeId(node.id)
+  }
+
+  const handleTraceMouseEnter = (event: KonvaEventObject<MouseEvent>) => {
+    if (!isTraceInteractive) return
+    setHoveredNodeId(node.id)
+    const container = event.target.getStage()?.container()
+    if (container) container.style.cursor = 'pointer'
+  }
+
+  const handleTraceMouseLeave = (event: KonvaEventObject<MouseEvent>) => {
+    if (!isTraceInteractive) return
+    setHoveredNodeId(null)
+    const container = event.target.getStage()?.container()
+    if (container) container.style.cursor = ''
+  }
+
   const groupAccent = node.styleOverrides?.borderColor || CANVAS_SELECT_COLOR
   const surfaceFill = isGroup
     ? hexWithAlpha(groupAccent, resolvedTheme === 'dark' ? 0.065 : 0.045)
@@ -710,10 +750,13 @@ export const RichTextNode = memo(function RichTextNode({
     <Group
       x={node.x}
       y={node.y}
+      opacity={isTraceDimmed ? 0.42 : 1}
       draggable={canDragNode}
-      onClick={selectThisNode}
-      onTap={selectThisNode}
+      onClick={isTraceInteractive ? handleTraceClick : selectThisNode}
+      onTap={isTraceInteractive ? handleTraceClick : selectThisNode}
       onMouseDown={selectThisNode}
+      onMouseEnter={isTraceInteractive ? handleTraceMouseEnter : undefined}
+      onMouseLeave={isTraceInteractive ? handleTraceMouseLeave : undefined}
       onDblClick={handleStartEditing}
       onDblTap={handleStartEditing}
       onDragMove={handleDragMove}
@@ -729,12 +772,16 @@ export const RichTextNode = memo(function RichTextNode({
         shapeKey={node.styleOverrides?.shapeKey}
         presentation={node.styleOverrides?.presentation}
         statusTone={node.styleOverrides?.statusTone}
+        highlight={traceHighlight}
         groupVariant={isGroup ? node.styleOverrides?.groupVariant : undefined}
         groupTitle={isGroup ? node.styleOverrides?.groupTitle : undefined}
         groupCategory={isGroup ? node.styleOverrides?.groupCategory : undefined}
         theme={resolvedTheme}
       />
-      {isSelected && (
+      {(isSelected ||
+        (traceHighlight === 'focus' &&
+          node.styleOverrides?.presentation !== 'icon-first' &&
+          node.styleOverrides?.presentation !== 'subnet-bar')) && (
         <Rect
           width={node.width}
           height={node.height}
@@ -839,26 +886,40 @@ export const RichTextNodeText = memo(function RichTextNodeText({
   const node = useCanvasNode(nodeId)
   const editingNodeId = useCanvasEditingNodeId()
   const showResolved = useShowResolvedReferences()
+  const { trace } = useCanvasTrace()
   const { resolvedTheme } = useTheme()
 
   const presentation = node?.styleOverrides?.presentation
   const isNativeGroupHeader = Boolean(
     node?.kind === 'group' && node.styleOverrides?.groupTitle,
   )
+  const isHorizontalTile =
+    presentation === 'icon-first' || presentation === 'subnet-bar'
+  const textOffsetX =
+    presentation === 'icon-first'
+      ? COMPONENT_TILE_TEXT_OFFSET_X
+      : presentation === 'subnet-bar'
+        ? SUBNET_BAR_TEXT_OFFSET_X
+        : 0
+  const textRightPad =
+    presentation === 'icon-first'
+      ? 10
+      : presentation === 'subnet-bar'
+        ? 8
+        : 0
   const textBoxWidth =
-    node && presentation === 'subnet-bar'
-      ? Math.max(60, node.width - SUBNET_BAR_TEXT_OFFSET_X - 6)
+    node && isHorizontalTile
+      ? Math.max(60, node.width - textOffsetX - textRightPad)
       : (node?.width ?? 0)
 
   const layoutResult = useMemo(() => {
     if (!node || isNativeGroupHeader) return null
-    const target =
-      presentation === 'subnet-bar' ? { ...node, width: textBoxWidth } : node
+    const target = isHorizontalTile ? { ...node, width: textBoxWidth } : node
     return getRenderTagLayout(target, showResolved, resolvedTheme)
   }, [
     node,
     isNativeGroupHeader,
-    presentation,
+    isHorizontalTile,
     textBoxWidth,
     showResolved,
     resolvedTheme,
@@ -872,6 +933,12 @@ export const RichTextNodeText = memo(function RichTextNodeText({
   ) {
     return null
   }
+
+  const isTraceDimmed = Boolean(
+    node.kind !== 'group' &&
+      trace?.hasConnectedEdges &&
+      !trace.activeNodeIds.has(node.id),
+  )
 
   // Groups render label top-aligned; regular nodes center vertically
   if (node.kind === 'group') {
@@ -887,27 +954,17 @@ export const RichTextNodeText = memo(function RichTextNodeText({
     )
   }
 
-  if (presentation === 'icon-first') {
+  if (isHorizontalTile) {
     return (
-      <RichTextNodeContent
-        x={node.x}
-        y={node.y + ICON_FIRST_TEXT_OFFSET_Y}
-        width={node.width}
-        height={Math.max(24, node.height - ICON_FIRST_TEXT_OFFSET_Y)}
-        layoutResult={layoutResult}
-      />
-    )
-  }
-
-  if (presentation === 'subnet-bar') {
-    return (
-      <RichTextNodeContent
-        x={node.x + SUBNET_BAR_TEXT_OFFSET_X}
-        y={node.y}
-        width={textBoxWidth}
-        height={node.height}
-        layoutResult={layoutResult}
-      />
+      <Group opacity={isTraceDimmed ? 0.42 : 1} listening={false}>
+        <RichTextNodeContent
+          x={node.x + textOffsetX}
+          y={node.y}
+          width={textBoxWidth}
+          height={node.height}
+          layoutResult={layoutResult}
+        />
+      </Group>
     )
   }
 
@@ -917,12 +974,14 @@ export const RichTextNodeText = memo(function RichTextNodeText({
   )
 
   return (
-    <RichTextNodeContent
-      x={node.x}
-      y={node.y + topInset}
-      width={node.width}
-      height={Math.max(24, node.height - topInset)}
-      layoutResult={layoutResult}
-    />
+    <Group opacity={isTraceDimmed ? 0.42 : 1} listening={false}>
+      <RichTextNodeContent
+        x={node.x}
+        y={node.y + topInset}
+        width={node.width}
+        height={Math.max(24, node.height - topInset)}
+        layoutResult={layoutResult}
+      />
+    </Group>
   )
 })

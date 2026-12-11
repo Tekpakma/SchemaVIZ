@@ -9,7 +9,6 @@ import type {
   CanvasGroupVariant,
   CanvasNode,
   CanvasNodePresentation,
-  CanvasNodeStatusTone,
   CanvasNodeStyleOverrides,
 } from '@/features/canvas/model/types'
 import {
@@ -158,7 +157,7 @@ function getDraftAccent(draft: RecipeStyleDraft | null) {
 }
 
 function withDisplayName(node: GeneratedPreviewNode) {
-  const fields = node.fields ?? {}
+  const fields = node.fields
   const computed: Record<string, unknown> = {
     [DISPLAY_NAME_FIELD]: node.displayName,
     ...fields,
@@ -177,38 +176,6 @@ function withDisplayName(node: GeneratedPreviewNode) {
         : `${numericRam} MB`
   }
   return computed
-}
-
-function detectStatusTone(
-  node: GeneratedPreviewNode,
-): CanvasNodeStatusTone | undefined {
-  const raw = (node.fields?.state ?? node.fields?.status) as unknown
-  if (typeof raw !== 'string') return undefined
-  const lower = raw.trim().toLowerCase()
-  if (
-    lower === 'running' ||
-    lower === 'active' ||
-    lower === 'online' ||
-    lower === 'started' ||
-    lower === 'ok'
-  ) {
-    return 'running'
-  }
-  if (lower === 'pending' || lower === 'degraded' || lower === 'warning') {
-    return 'warning'
-  }
-  if (lower === 'error' || lower === 'failed' || lower === 'critical') {
-    return 'error'
-  }
-  if (
-    lower === 'stopped' ||
-    lower === 'terminated' ||
-    lower === 'inactive' ||
-    lower === 'offline'
-  ) {
-    return 'stopped'
-  }
-  return undefined
 }
 
 function inferGroupVariant(
@@ -361,7 +328,7 @@ function readStyleOverrides(
     data.presentation === 'subnet-bar' ||
     data.presentation === 'card'
   ) {
-    overrides.presentation = data.presentation as CanvasNodePresentation
+    overrides.presentation = data.presentation
   }
   if (
     data.groupVariant === 'tenant' ||
@@ -369,7 +336,7 @@ function readStyleOverrides(
     data.groupVariant === 'network' ||
     data.groupVariant === 'zone'
   ) {
-    overrides.groupVariant = data.groupVariant as CanvasGroupVariant
+    overrides.groupVariant = data.groupVariant
   }
   return Object.keys(overrides).length > 0 ? overrides : undefined
 }
@@ -455,7 +422,71 @@ function getGroupLabelContent({
   }
 }
 
-function getSizedNodeFrame(dimensions: NodeDimensions) {
+const INSTANCE_CODE_RE = /^[a-z]{2,5}\d{3,6}$/i
+
+const KNOWN_MODEL_LABELS: Record<string, string> = {
+  businessgroup: 'Business Group',
+  virtualmachine: 'Virtual Machine',
+  securitygroup: 'Security Group',
+  loadbalancer: 'Load Balancer',
+  ipaddress: 'IP Address',
+}
+
+function humanizeModelName(modelName: string | undefined): string | undefined {
+  if (!modelName) return undefined
+  const lower = modelName.trim().toLowerCase()
+  if (!lower) return undefined
+  if (KNOWN_MODEL_LABELS[lower]) return KNOWN_MODEL_LABELS[lower]
+  return modelName
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
+function resolveGroupCategory(
+  recipeModel: RecipeModel | null,
+  node: GeneratedPreviewNode,
+): string | undefined {
+  const alias = recipeModel?.alias?.trim()
+  const displayName = recipeModel ? recipeModel.displayName.trim() : undefined
+  // Guard against templates where a specific instance code (e.g. "gcp0503")
+  // was accidentally stored as the root model's alias — fall back to the
+  // model's generic role name so switching records stays clean.
+  if (!node.parentId && alias && INSTANCE_CODE_RE.test(alias)) {
+    if (displayName && !INSTANCE_CODE_RE.test(displayName)) {
+      return displayName
+    }
+    return humanizeModelName(node.modelName)
+  }
+  if (!node.parentId && !alias && displayName && INSTANCE_CODE_RE.test(displayName)) {
+    return humanizeModelName(node.modelName)
+  }
+  return alias || displayName || humanizeModelName(node.modelName)
+}
+
+function getSizedNodeFrame(
+  dimensions: NodeDimensions,
+  presentation?: CanvasNodePresentation,
+) {
+  if (presentation === 'icon-first') {
+    const isLegacyTallDefault =
+      !dimensions.width ||
+      !dimensions.height ||
+      ((dimensions.width === 164 || dimensions.width === 148) &&
+        (dimensions.height === 98 || dimensions.height === 84))
+    if (isLegacyTallDefault) {
+      return { width: 204, height: 56 }
+    }
+  }
+  if (presentation === 'subnet-bar') {
+    const isLegacySubnetDefault =
+      !dimensions.width ||
+      !dimensions.height ||
+      (dimensions.width === 224 && dimensions.height === 60)
+    if (isLegacySubnetDefault) {
+      return { width: 226, height: 52 }
+    }
+  }
   return {
     height:
       dimensions.height && dimensions.height > 0
@@ -658,8 +689,7 @@ export function getGenerationPreviewCanvasGraph(
       const recipeAccent =
         getDraftAccent(recipeDraft) ?? getRecipeAccent(recipe, recipeModel)
       const label = node.displayName || node.label || ''
-      const category =
-        recipeModel?.alias || recipeModel?.displayName || undefined
+      const category = resolveGroupCategory(recipeModel, node)
       const labelContent = getGroupLabelContent({
         category,
         draft: recipeDraft,
@@ -672,10 +702,8 @@ export function getGenerationPreviewCanvasGraph(
       const groupHeaderHeight = usesCustomGroupHtml
         ? GENERATION_GROUP_LABEL_HEIGHT
         : groupVariant === 'tenant'
-          ? 40
-          : groupVariant === 'package'
-            ? 26
-            : 34
+          ? 38
+          : 30
       const groupStyleOverrides: CanvasNodeStyleOverrides = {
         ...(recipeAccent ? { borderColor: recipeAccent } : {}),
         ...(!usesCustomGroupHtml
@@ -721,18 +749,7 @@ export function getGenerationPreviewCanvasGraph(
       const styleTemplate = node.styleTemplateId
         ? styleTemplatesById.get(node.styleTemplateId)
         : null
-      const baseStyleOverrides = readStyleOverrides(recipeDraft, styleTemplate)
-      const statusTone =
-        baseStyleOverrides?.presentation === 'icon-first'
-          ? detectStatusTone(node)
-          : undefined
-      const styleOverrides: CanvasNodeStyleOverrides | undefined =
-        baseStyleOverrides || statusTone
-          ? {
-              ...baseStyleOverrides,
-              ...(statusTone ? { statusTone } : {}),
-            }
-          : undefined
+      const styleOverrides = readStyleOverrides(recipeDraft, styleTemplate)
       const styleContent = getNodeStyleContent({
         draft: recipeDraft,
         node,
@@ -741,7 +758,10 @@ export function getGenerationPreviewCanvasGraph(
         shapeKey: styleOverrides?.shapeKey,
         styleTemplate,
       })
-      const frame = getSizedNodeFrame(styleContent.dimensions)
+      const frame = getSizedNodeFrame(
+        styleContent.dimensions,
+        styleOverrides?.presentation,
+      )
 
       modelNodes.push({
         id: node.id,
