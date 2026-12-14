@@ -1790,7 +1790,11 @@ def _build_steps_definition(
             step["groupMode"] = GROUP_MODE_NONE
 
     definition = normalize_generation_definition(
-        {"rootStepId": canonical_root, "stepsById": steps_by_id},
+        {
+            "rootStepId": canonical_root,
+            "stepsById": steps_by_id,
+            "autoLinkReferences": True,
+        },
         user=user,
     )
     try:

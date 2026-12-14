@@ -1071,3 +1071,89 @@ class GenerationTemplateExecuteViewTests(APITestCase):
         self.assertTrue(
             any(e.target == env_nodes[0].id and e.relationship == "environment" for e in result.edges)
         )
+
+    def test_auto_link_references_connects_rendered_leaf_nodes_without_manual_reference_steps(self):
+        """With autoLinkReferences=True, leaf-to-leaf FKs between rendered records link automatically."""
+        definition = build_definition(
+            "infrastructure.BusinessGroup",
+            root_step={"childIds": ["step-network", "step-server"], "groupMode": "group"},
+            steps=[
+                build_step(
+                    step_id="step-network",
+                    parent_id="step-root",
+                    relationship="networks",
+                    resolved_model="infrastructure.Network",
+                    group_mode="group",
+                    child_ids=["step-subnet"],
+                ),
+                build_step(
+                    step_id="step-subnet",
+                    parent_id="step-network",
+                    relationship="subnets",
+                    resolved_model="infrastructure.Subnet",
+                ),
+                build_step(
+                    step_id="step-server",
+                    parent_id="step-root",
+                    relationship="servers",
+                    resolved_model="infrastructure.Server",
+                ),
+            ],
+        )
+        definition["autoLinkReferences"] = True
+
+        engine = GenerationEngine(
+            root_model="infrastructure.BusinessGroup",
+            definition=definition,
+            user=self.owner,
+        )
+        result = engine.execute(str(self.core_group.pk))
+
+        server_id = next(n.id for n in result.nodes if n.model_name == "server")
+        subnet_id = next(n.id for n in result.nodes if n.model_name == "subnet")
+        self.assertTrue(
+            any(
+                e.source == server_id and e.target == subnet_id and e.relationship == "subnet"
+                for e in result.edges
+            )
+        )
+
+    def test_hide_empty_groups_false_preserves_empty_containers_globally(self):
+        empty_network = Network.objects.create(
+            name="global-kept-empty-network",
+            cidr_block="10.97.0.0/16",
+            region=self.region,
+            environment=self.core_environment,
+            business_group=self.core_group,
+        )
+        definition = build_definition(
+            "infrastructure.BusinessGroup",
+            root_step={"childIds": ["step-network"], "groupMode": "group"},
+            steps=[
+                build_step(
+                    step_id="step-network",
+                    parent_id="step-root",
+                    relationship="networks",
+                    resolved_model="infrastructure.Network",
+                    group_mode="group",
+                    child_ids=["step-subnet"],
+                ),
+                build_step(
+                    step_id="step-subnet",
+                    parent_id="step-network",
+                    relationship="subnets",
+                    resolved_model="infrastructure.Subnet",
+                ),
+            ],
+        )
+        definition["hideEmptyGroups"] = False
+
+        engine = GenerationEngine(
+            root_model="infrastructure.BusinessGroup",
+            definition=definition,
+            user=self.owner,
+        )
+        result = engine.execute(str(self.core_group.pk))
+
+        network_pks = {n.record_pk for n in result.nodes if n.model_name == "network"}
+        self.assertIn(str(empty_network.pk), network_pks)

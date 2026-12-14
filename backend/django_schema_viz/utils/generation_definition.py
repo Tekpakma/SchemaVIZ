@@ -126,10 +126,21 @@ def normalize_generation_definition(definition: dict, user=None) -> dict:
                 )
             steps_by_id[step_id] = normalized_step
 
-    return {
+    normalized = {
         "rootStepId": definition.get("rootStepId", definition.get("root_step_id")),
         "stepsById": steps_by_id,
     }
+    if "autoLinkReferences" in definition or "auto_link_references" in definition:
+        normalized["autoLinkReferences"] = bool(
+            definition.get(
+                "autoLinkReferences", definition.get("auto_link_references", False)
+            )
+        )
+    if "hideEmptyGroups" in definition or "hide_empty_groups" in definition:
+        normalized["hideEmptyGroups"] = bool(
+            definition.get("hideEmptyGroups", definition.get("hide_empty_groups", True))
+        )
+    return normalized
 
 
 def validate_generation_definition(

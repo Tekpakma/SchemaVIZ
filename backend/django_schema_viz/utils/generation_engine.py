@@ -62,9 +62,20 @@ class GenerationEngine:
         self.user = user
         self.root_step_id = str(definition["rootStepId"])
         self.steps_by_id = get_definition_steps_by_id(definition)
+        self.auto_link_references = bool(
+            definition.get(
+                "autoLinkReferences", definition.get("auto_link_references", False)
+            )
+        )
+        self.hide_empty_groups = bool(
+            definition.get(
+                "hideEmptyGroups", definition.get("hide_empty_groups", True)
+            )
+        )
         self._seen_keys: set[str] = set()  # dedup: "app_label.Model:pk"
         self._seen_edge_keys: set[tuple[str, str, str]] = set()
         self._nodes_by_id: dict[str, GeneratedNode] = {}
+        self._rendered_records: list[tuple[str, models.Model, type[models.Model]]] = []
         # Reference steps point at records that may only be created later in
         # the walk, so their edges are resolved once traversal is complete.
         self._pending_references: list[tuple[str, str, str]] = []
@@ -92,6 +103,7 @@ class GenerationEngine:
         self._seen_keys.clear()
         self._seen_edge_keys.clear()
         self._nodes_by_id.clear()
+        self._rendered_records.clear()
         self._pending_references.clear()
         app_label, model_name = self.root_model.split(".")
         if not is_model_accessible_for_user(self.user, app_label, model_name):
@@ -119,9 +131,67 @@ class GenerationEngine:
             result=result,
         )
         self._resolve_pending_references(result)
-        self._prune_empty_groups(result)
+        if self.auto_link_references:
+            self._resolve_auto_references(result)
+        if self.hide_empty_groups:
+            self._prune_empty_groups(result)
 
         return result
+
+    def _resolve_auto_references(self, result: GenerationResult) -> None:
+        """Automatically emit leaf-to-leaf FK/O2O edges between already-rendered records.
+
+        Uses only in-memory raw FK values (``field.attname``) so it runs with
+        zero extra SQL queries, never duplicates existing edges, and only links
+        leaf nodes (never tethering spatial containment groups together).
+        """
+        leaf_by_record_key: dict[str, str] = {}
+        for node in result.nodes:
+            if node.is_group:
+                continue
+            record_key = f"{node.app_label}.{node.model_name}:{node.record_pk}"
+            if node.id == record_key or record_key not in leaf_by_record_key:
+                leaf_by_record_key[record_key] = node.id
+
+        if len(leaf_by_record_key) < 2:
+            return
+
+        connected_pairs: set[tuple[str, str]] = set()
+        for edge in result.edges:
+            connected_pairs.add((edge.source, edge.target))
+            connected_pairs.add((edge.target, edge.source))
+
+        for source_id, record, model in self._rendered_records:
+            source_node = self._nodes_by_id.get(source_id)
+            if source_node is None or source_node.is_group:
+                continue
+
+            for field in model._meta.concrete_fields:
+                if not (field.is_relation and (field.many_to_one or field.one_to_one)):
+                    continue
+                related_model = field.related_model
+                if related_model is None or isinstance(related_model, str):
+                    continue
+                raw_fk = getattr(record, field.attname, None)
+                if raw_fk is None:
+                    continue
+                rel_app = related_model._meta.app_label
+                rel_name = related_model._meta.model_name or ""
+                if not is_model_accessible_for_user(self.user, rel_app, rel_name):
+                    continue
+                target_id = leaf_by_record_key.get(f"{rel_app}.{rel_name}:{raw_fk}")
+                if target_id is None or target_id == source_id:
+                    continue
+                if (source_id, target_id) in connected_pairs:
+                    continue
+                connected_pairs.add((source_id, target_id))
+                connected_pairs.add((target_id, source_id))
+                self._append_edge_once(
+                    source=source_id,
+                    target=target_id,
+                    relationship=field.name,
+                    result=result,
+                )
 
     def _step_expects_contained_children(
         self,
@@ -407,6 +477,7 @@ class GenerationEngine:
             )
             result.nodes.append(node)
             self._nodes_by_id[node_id] = node
+            self._rendered_records.append((node_id, record, model))
 
             # Edge from ancestor (skip for root which has no ancestor)
             self._append_edge_once(
