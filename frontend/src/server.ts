@@ -1,5 +1,6 @@
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
 
+import { applyFrameAncestorsHeader } from './serverAuth/frameAncestors'
 import { handleStartAuthRequest, proxySchemaVizRequest } from './serverAuth/startAuth'
 
 export default createServerEntry({
@@ -10,6 +11,7 @@ export default createServerEntry({
     const proxyResponse = await proxySchemaVizRequest(request)
     if (proxyResponse) return proxyResponse
 
-    return handler.fetch(request)
+    const response = await handler.fetch(request)
+    return applyFrameAncestorsHeader(request, response)
   },
 })

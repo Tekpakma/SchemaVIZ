@@ -14,16 +14,6 @@ const packageJson = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
 ) as { version: string }
 
-// Embedding SchemaVIZ into a host app (e.g. an infrastructure portal) is
-// opt-in: set SCHEMA_VIZ_FRAME_ANCESTORS to a space-separated origin list at
-// build time. Everything outside /generate/** stays unframeable, and the
-// default for /generate/** is 'none' as well.
-//
-// Nitro bakes routeRules headers into the build, so this is a deploy-time knob,
-// not a runtime one.
-const frameAncestors =
-  process.env.SCHEMA_VIZ_FRAME_ANCESTORS?.trim() || "'none'"
-
 const config = defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),
@@ -74,13 +64,11 @@ const config = defineConfig({
         '/generate/**': {
           headers: {
             'cache-control': 'no-cache',
-            'content-security-policy': `frame-ancestors ${frameAncestors}`,
           },
         },
         '/**': {
           headers: {
             'cache-control': 'no-cache',
-            'content-security-policy': "frame-ancestors 'none'",
           },
         },
       },
