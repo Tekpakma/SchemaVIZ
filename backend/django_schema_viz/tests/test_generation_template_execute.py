@@ -8,6 +8,7 @@ from django_schema_viz.models import (
     StyleTemplate,
 )
 from django_schema_viz.tests.qlab_registry_helpers import seed_qlab_registry
+from django_schema_viz.utils.generation_engine import GenerationEngine
 from infrastructure.models import (
     BusinessGroup,
     CloudProvider,
@@ -889,3 +890,184 @@ class GenerationTemplateExecuteViewTests(APITestCase):
         )
         self.assertEqual(root_node["stepUiIds"], ["step-root"])
         self.assertEqual(network_node["stepUiIds"], ["step-network-node"])
+
+    def test_empty_non_root_group_containers_are_pruned_by_default(self):
+        """Non-root group steps with visible child steps drop empty shells by default."""
+        empty_network = Network.objects.create(
+            name="empty-network",
+            cidr_block="10.99.0.0/16",
+            region=self.region,
+            environment=self.core_environment,
+            business_group=self.core_group,
+        )
+        definition = build_definition(
+            "infrastructure.BusinessGroup",
+            root_step={"childIds": ["step-network"], "groupMode": "group"},
+            steps=[
+                build_step(
+                    step_id="step-network",
+                    parent_id="step-root",
+                    relationship="networks",
+                    resolved_model="infrastructure.Network",
+                    group_mode="group",
+                    child_ids=["step-subnet"],
+                ),
+                build_step(
+                    step_id="step-subnet",
+                    parent_id="step-network",
+                    relationship="subnets",
+                    resolved_model="infrastructure.Subnet",
+                ),
+            ],
+        )
+
+        engine = GenerationEngine(
+            root_model="infrastructure.BusinessGroup",
+            definition=definition,
+            user=self.owner,
+        )
+        result = engine.execute(str(self.core_group.pk))
+
+        network_pks = {
+            node.record_pk for node in result.nodes if node.model_name == "network"
+        }
+        self.assertIn(str(self.core_network.pk), network_pks)
+        self.assertNotIn(str(empty_network.pk), network_pks)
+        node_ids = {node.id for node in result.nodes}
+        for edge in result.edges:
+            self.assertIn(edge.source, node_ids)
+            self.assertIn(edge.target, node_ids)
+
+    def test_keep_empty_groups_opt_out_preserves_empty_containers(self):
+        empty_network = Network.objects.create(
+            name="kept-empty-network",
+            cidr_block="10.98.0.0/16",
+            region=self.region,
+            environment=self.core_environment,
+            business_group=self.core_group,
+        )
+        network_step = build_step(
+            step_id="step-network",
+            parent_id="step-root",
+            relationship="networks",
+            resolved_model="infrastructure.Network",
+            group_mode="group",
+            child_ids=["step-subnet"],
+        )
+        network_step["keepEmptyGroups"] = True
+        definition = build_definition(
+            "infrastructure.BusinessGroup",
+            root_step={"childIds": ["step-network"], "groupMode": "group"},
+            steps=[
+                network_step,
+                build_step(
+                    step_id="step-subnet",
+                    parent_id="step-network",
+                    relationship="subnets",
+                    resolved_model="infrastructure.Subnet",
+                ),
+            ],
+        )
+
+        engine = GenerationEngine(
+            root_model="infrastructure.BusinessGroup",
+            definition=definition,
+            user=self.owner,
+        )
+        result = engine.execute(str(self.core_group.pk))
+
+        network_pks = {
+            node.record_pk for node in result.nodes if node.model_name == "network"
+        }
+        self.assertIn(str(self.core_network.pk), network_pks)
+        self.assertIn(str(empty_network.pk), network_pks)
+
+    def test_empty_root_group_is_never_pruned(self):
+        lone_group = BusinessGroup.objects.create(
+            name="Lone Group",
+            manager=self.manager,
+        )
+        definition = build_definition(
+            "infrastructure.BusinessGroup",
+            root_step={"childIds": ["step-network"], "groupMode": "group"},
+            steps=[
+                build_step(
+                    step_id="step-network",
+                    parent_id="step-root",
+                    relationship="networks",
+                    resolved_model="infrastructure.Network",
+                    group_mode="group",
+                    child_ids=["step-subnet"],
+                ),
+                build_step(
+                    step_id="step-subnet",
+                    parent_id="step-network",
+                    relationship="subnets",
+                    resolved_model="infrastructure.Subnet",
+                ),
+            ],
+        )
+
+        engine = GenerationEngine(
+            root_model="infrastructure.BusinessGroup",
+            definition=definition,
+            user=self.owner,
+        )
+        result = engine.execute(str(lone_group.pk))
+
+        self.assertEqual(len(result.nodes), 1)
+        self.assertEqual(result.nodes[0].record_pk, str(lone_group.pk))
+
+    def test_empty_group_targeted_by_reference_edge_is_preserved(self):
+        """An empty container still referenced by another node keeps its node & edge."""
+        definition = build_definition(
+            "infrastructure.BusinessGroup",
+            root_step={"childIds": ["step-env", "step-server"], "groupMode": "group"},
+            steps=[
+                build_step(
+                    step_id="step-env",
+                    parent_id="step-root",
+                    relationship="environments",
+                    resolved_model="infrastructure.Environment",
+                    group_mode="group",
+                    child_ids=["step-network"],
+                ),
+                build_step(
+                    step_id="step-network",
+                    parent_id="step-env",
+                    relationship="networks",
+                    resolved_model="infrastructure.Network",
+                    filter_fields={
+                        "andOperation": [{"field": "name", "op": "is", "value": "no-such-network"}]
+                    },
+                ),
+                build_step(
+                    step_id="step-server",
+                    parent_id="step-root",
+                    relationship="servers",
+                    resolved_model="infrastructure.Server",
+                    child_ids=["step-server-env-ref"],
+                ),
+                build_step(
+                    step_id="step-server-env-ref",
+                    parent_id="step-server",
+                    relationship="environment",
+                    resolved_model="infrastructure.Environment",
+                    group_mode="reference",
+                ),
+            ],
+        )
+
+        engine = GenerationEngine(
+            root_model="infrastructure.BusinessGroup",
+            definition=definition,
+            user=self.owner,
+        )
+        result = engine.execute(str(self.core_group.pk))
+
+        env_nodes = [n for n in result.nodes if n.model_name == "environment"]
+        self.assertEqual(len(env_nodes), 1)
+        self.assertEqual(env_nodes[0].record_pk, str(self.core_environment.pk))
+        self.assertTrue(
+            any(e.target == env_nodes[0].id and e.relationship == "environment" for e in result.edges)
+        )

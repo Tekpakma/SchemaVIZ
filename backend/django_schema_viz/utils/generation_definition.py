@@ -98,7 +98,7 @@ def normalize_generation_definition(definition: dict, user=None) -> dict:
                 steps_by_id[step_id] = step
                 continue
 
-            steps_by_id[step_id] = {
+            normalized_step = {
                 "id": step.get("id", step_id),
                 "parentId": step.get("parentId", step.get("parent_id")),
                 "childIds": step.get("childIds", step.get("child_ids", [])),
@@ -120,6 +120,11 @@ def normalize_generation_definition(definition: dict, user=None) -> dict:
                 "label": step.get("label"),
                 "filter": step.get("filter"),
             }
+            if "keepEmptyGroups" in step or "keep_empty_groups" in step:
+                normalized_step["keepEmptyGroups"] = bool(
+                    step.get("keepEmptyGroups", step.get("keep_empty_groups", False))
+                )
+            steps_by_id[step_id] = normalized_step
 
     return {
         "rootStepId": definition.get("rootStepId", definition.get("root_step_id")),

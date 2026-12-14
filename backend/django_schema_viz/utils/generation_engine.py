@@ -119,8 +119,91 @@ class GenerationEngine:
             result=result,
         )
         self._resolve_pending_references(result)
+        self._prune_empty_groups(result)
 
         return result
+
+    def _step_expects_contained_children(
+        self,
+        step_id: str,
+        *,
+        _visited: set[str] | None = None,
+    ) -> bool:
+        """Return True if a step has at least one visible contained descendant step."""
+        visited = _visited if _visited is not None else set()
+        if step_id in visited:
+            return False
+        visited.add(step_id)
+
+        step = self.steps_by_id.get(step_id)
+        if not isinstance(step, dict):
+            return False
+
+        for child_id in step.get("childIds", []):
+            child = self.steps_by_id.get(child_id)
+            if not isinstance(child, dict):
+                continue
+            if is_reference_step(child) or breaks_out_of_group(child):
+                continue
+            if is_step_visible(child):
+                return True
+            if self._step_expects_contained_children(child_id, _visited=visited):
+                return True
+        return False
+
+    def _is_prunable_group_step(self, step_id: str) -> bool:
+        step = self.steps_by_id.get(step_id)
+        if not isinstance(step, dict):
+            return False
+        if bool(step.get("keepEmptyGroups", step.get("keep_empty_groups", False))):
+            return False
+        return self._step_expects_contained_children(step_id)
+
+    def _prune_empty_groups(self, result: GenerationResult) -> None:
+        """Remove non-root group containers that ended up with no children and no real edges.
+
+        A group step with visible contained child steps exists to frame those
+        children; when a record has zero matching children (after filtering or
+        scoping) and is not referenced by any external edge, rendering an empty
+        box adds visual noise and bloats large diagrams. Steps can opt out with
+        ``keepEmptyGroups: True``.
+        """
+        while True:
+            parent_ids_with_children = {
+                node.parent_id for node in result.nodes if node.parent_id is not None
+            }
+            nodes_by_id = {node.id: node for node in result.nodes}
+            nodes_with_non_structural_edges: set[str] = set()
+            for edge in result.edges:
+                target_node = nodes_by_id.get(edge.target)
+                is_structural_containment = (
+                    target_node is not None and edge.source == target_node.parent_id
+                )
+                if not is_structural_containment:
+                    nodes_with_non_structural_edges.add(edge.source)
+                    nodes_with_non_structural_edges.add(edge.target)
+
+            to_prune = {
+                node.id
+                for node in result.nodes
+                if node.is_group
+                and node.parent_id is not None
+                and node.id not in parent_ids_with_children
+                and node.id not in nodes_with_non_structural_edges
+                and bool(node.step_ui_ids)
+                and all(self._is_prunable_group_step(sid) for sid in node.step_ui_ids)
+            }
+            if not to_prune:
+                break
+
+            result.nodes = [node for node in result.nodes if node.id not in to_prune]
+            result.edges = [
+                edge
+                for edge in result.edges
+                if edge.source not in to_prune and edge.target not in to_prune
+            ]
+            for node_id in to_prune:
+                self._nodes_by_id.pop(node_id, None)
 
     def _resolve_pending_references(self, result: GenerationResult) -> None:
         """Link reference steps to the node that renders their record.
