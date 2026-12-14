@@ -62,11 +62,25 @@ export type CanvasGroupLayoutStrategy =
  */
 export type CanvasGroupLayoutMode = 'auto-pack' | 'freeform'
 
+export type CanvasComponentPackingMode = 'auto' | 'off'
+
+export type CanvasComponentSortOrder = 'size' | 'order'
+
 export type CanvasGroupLayoutPolicy = {
   strategy?: CanvasGroupLayoutStrategy
   /** @deprecated migrated to `strategy` on read; no longer authored. */
   mode?: CanvasGroupLayoutMode
   aspectRatio?: number
+  /** Pack independent connected components inside a nested container into a multi-column grid. @default 'auto' */
+  packComponents?: CanvasComponentPackingMode
+  /** Order of packed connected components: 'size' groups tall multi-branch components together; 'order' keeps input order. @default 'size' */
+  sortComponents?: CanvasComponentSortOrder
+  /** Keep edge-free siblings in a dedicated infrastructure band alongside packed components. @default true */
+  separateEdgeFree?: boolean
+  /** Target aspect ratio for the packed connected-component grid inside a nested container. @default 1.45 */
+  componentAspectRatio?: number
+  /** Direct-child threshold above which an edge-free group stacks cleanly above compact standalone items. @default 3 */
+  largeZoneChildThreshold?: number
   gapX?: number
   gapY?: number
   maxColumns?: number

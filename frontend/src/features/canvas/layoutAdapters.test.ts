@@ -9,7 +9,12 @@ import {
   createSchemaCanvasGraph,
   getCanvasFlowDirection,
 } from './layoutAdapters'
-import type { CanvasEditableNode, CanvasEdge, CanvasNode } from './model/types'
+import type {
+  CanvasEditableNode,
+  CanvasEdge,
+  CanvasGroupLayoutPolicy,
+  CanvasNode,
+} from './model/types'
 
 const baseNode = {
   kind: 'editable',
@@ -1004,5 +1009,97 @@ describe('layoutAdapters', () => {
       expect(last.y).toBeGreaterThanOrEqual(tgt!.y - 1)
       expect(last.y).toBeLessThanOrEqual(tgt!.y + tgt!.height + 1)
     }
+  })
+
+  it('respects CanvasGroupLayoutPolicy packing overrides (packComponents=off, separateEdgeFree=false)', () => {
+    const makeGroup = (
+      id: string,
+      groupLayout: CanvasGroupLayoutPolicy,
+      parentGroupId?: string,
+    ): CanvasNode => ({
+      id,
+      kind: 'group',
+      shape: 'group',
+      layoutMode: 'auto',
+      ...(parentGroupId ? { parentGroupId } : {}),
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 100,
+      lexicalJson: '',
+      html: '',
+      contentHeight: 32,
+      groupLayout,
+      version: 1,
+    })
+
+    const leaf = (id: string, parentGroupId: string): CanvasNode => ({
+      id,
+      kind: 'generation',
+      shape: 'box',
+      layoutMode: 'auto',
+      parentGroupId,
+      x: 0,
+      y: 0,
+      width: 148,
+      height: 84,
+      lexicalJson: '',
+      html: '',
+      contentHeight: 0,
+      version: 1,
+    })
+
+    const buildInput = (tenantPolicy: CanvasGroupLayoutPolicy) => ({
+      nodesById: {
+        tenant: makeGroup('tenant', { strategy: 'nested', ...tenantPolicy }),
+        net: makeGroup('net', { strategy: 'auto' }, 'tenant'),
+        sub: leaf('sub', 'net'),
+        a1: makeGroup('a1', { strategy: 'auto' }, 'tenant'),
+        s1: leaf('s1', 'a1'),
+        k1: makeGroup('k1', { strategy: 'auto' }, 'tenant'),
+        h1: leaf('h1', 'k1'),
+        a2: makeGroup('a2', { strategy: 'auto' }, 'tenant'),
+        s2: leaf('s2', 'a2'),
+        k2: makeGroup('k2', { strategy: 'auto' }, 'tenant'),
+        h2: leaf('h2', 'k2'),
+      },
+      nodeOrder: ['tenant', 'net', 'sub', 'a1', 's1', 'k1', 'h1', 'a2', 's2', 'k2', 'h2'],
+      childIdsByGroupId: {
+        tenant: ['net', 'a1', 'k1', 'a2', 'k2'],
+        net: ['sub'],
+        a1: ['s1'],
+        k1: ['h1'],
+        a2: ['s2'],
+        k2: ['h2'],
+      },
+      edgesById: {
+        e1: { id: 'e1', sourceNodeId: 's1', targetNodeId: 'h1', kind: 'default' as const },
+        e2: { id: 'e2', sourceNodeId: 's2', targetNodeId: 'h2', kind: 'default' as const },
+      },
+      edgeOrder: ['e1', 'e2'],
+      flowDirection: 'LR' as const,
+    })
+
+    const disabledGraph = createElkGraph(buildInput({ packComponents: 'off' }))
+    const disabledTenant = disabledGraph.children?.find((c) => c.id === 'tenant')
+    expect(
+      disabledTenant?.children?.some((c) => c.id.startsWith('__elk_layout__:')),
+    ).toBe(false)
+    expect(disabledGraph.edges?.length).toBe(2)
+
+    const unseparatedGraph = createElkGraph(
+      buildInput({ separateEdgeFree: false, componentAspectRatio: 2.0 }),
+    )
+    const unseparatedTenant = unseparatedGraph.children?.find(
+      (c) => c.id === 'tenant',
+    )
+    expect(
+      unseparatedTenant?.children?.some((c) =>
+        c.id.startsWith('__elk_layout__:infra:'),
+      ),
+    ).toBe(false)
+    expect(
+      unseparatedTenant?.children?.some((c) => c.id === 'net'),
+    ).toBe(true)
   })
 })

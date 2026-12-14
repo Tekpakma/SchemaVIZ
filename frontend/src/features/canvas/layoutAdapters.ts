@@ -15,7 +15,10 @@ import {
   getParentNodeIdByNodeId,
   isRenderableCanvasEdge,
 } from './compoundGraph'
-import { resolveGroupLayoutOptions } from './groupLayout'
+import {
+  resolveGroupLayoutOptions,
+  resolveGroupLayoutPolicy,
+} from './groupLayout'
 import type {
   CanvasEdge,
   CanvasFlowDirection,
@@ -615,15 +618,23 @@ function createElkNode(
   // Self-contained `nested` compound containers with multiple independent
   // connected components (or edge-free infrastructure alongside flow components)
   // decompose each connected component into its own `layered` sub-pass and pack
-  // them via ELK `rectpacking` at a balanced landscape aspect ratio (~1.6),
-  // preventing extreme 1:10 vertical stacks on large architectures.
-  if (node.kind === 'group' && isNestedGroup && directional && !insideComponentLayered) {
-    const partition = partitionSelfContainedNestedChildren(
-      node.id,
-      childIds,
-      validEdges,
-      parentNodeIdByNodeId,
-    )
+  // them via ELK `rectpacking`, driven by the group's `CanvasGroupLayoutPolicy`.
+  if (
+    node.kind === 'group' &&
+    isNestedGroup &&
+    directional &&
+    !insideComponentLayered
+  ) {
+    const policy = resolveGroupLayoutPolicy(node.groupLayout)
+    const partition =
+      policy.packComponents === 'off'
+        ? null
+        : partitionSelfContainedNestedChildren(
+            node.id,
+            childIds,
+            validEdges,
+            parentNodeIdByNodeId,
+          )
     if (partition) {
       for (const edge of partition.internalEdges) {
         consumedEdgeIds.add(edge.id)
@@ -631,6 +642,7 @@ function createElkNode(
 
       const horizontal = isHorizontalCanvasFlowDirection(flowDirection)
       const packedChildren: Array<ElkNode> = []
+      const unseparatedEdgeFreeNodes: Array<ElkNode> = []
 
       if (partition.edgeFreeChildIds.length > 0) {
         const largeZones: Array<ElkNode> = []
@@ -640,52 +652,59 @@ function createElkNode(
           if (!childNode) continue
           const elkChild = createElkNode(ctx, childNode, true, false)
           const directKids = getDirectChildIds(input, childId).length
-          if (childNode.kind === 'group' && directKids >= 3) {
+          if (
+            childNode.kind === 'group' &&
+            directKids >= policy.largeZoneChildThreshold
+          ) {
             largeZones.push(elkChild)
           } else {
             compactItems.push(elkChild)
           }
         }
 
-        const infraEntries: Array<ElkNode> = [...largeZones]
-        if (largeZones.length > 0 && compactItems.length > 0) {
-          infraEntries.push({
-            id: `${VIRTUAL_ELK_NODE_PREFIX}infra-compact:${node.id}`,
-            layoutOptions: {
-              'elk.algorithm': 'rectpacking',
-              'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
-              'elk.aspectRatio': horizontal ? '1.6' : '0.8',
-              'elk.padding': '[top=0,left=0,bottom=0,right=0]',
-              'elk.spacing.nodeNode': '24',
-            },
-            children: compactItems,
-          })
+        if (!policy.separateEdgeFree) {
+          unseparatedEdgeFreeNodes.push(...largeZones, ...compactItems)
         } else {
-          infraEntries.push(...compactItems)
-        }
+          const infraEntries: Array<ElkNode> = [...largeZones]
+          if (largeZones.length > 0 && compactItems.length > 0) {
+            infraEntries.push({
+              id: `${VIRTUAL_ELK_NODE_PREFIX}infra-compact:${node.id}`,
+              layoutOptions: {
+                'elk.algorithm': 'rectpacking',
+                'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
+                'elk.aspectRatio': horizontal ? '1.6' : '0.8',
+                'elk.padding': '[top=0,left=0,bottom=0,right=0]',
+                'elk.spacing.nodeNode': String(Math.max(16, policy.gapX - 4)),
+              },
+              children: compactItems,
+            })
+          } else {
+            infraEntries.push(...compactItems)
+          }
 
-        if (infraEntries.length > 0) {
-          packedChildren.push({
-            id: `${VIRTUAL_ELK_NODE_PREFIX}infra:${node.id}`,
-            layoutOptions: {
-              'elk.algorithm': 'rectpacking',
-              'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
-              // Stack large zones and compact standalone items cleanly in one
-              // aligned column (LR) or row (TB) so small items never float
-              // beside a tall zone leaving empty vertical void underneath.
-              'elk.aspectRatio':
-                largeZones.length > 0
-                  ? horizontal
-                    ? '0.25'
-                    : '4.0'
-                  : horizontal
-                    ? '0.55'
-                    : '2.4',
-              'elk.padding': '[top=0,left=0,bottom=0,right=0]',
-              'elk.spacing.nodeNode': '28',
-            },
-            children: infraEntries,
-          })
+          if (infraEntries.length > 0) {
+            packedChildren.push({
+              id: `${VIRTUAL_ELK_NODE_PREFIX}infra:${node.id}`,
+              layoutOptions: {
+                'elk.algorithm': 'rectpacking',
+                'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
+                // Stack large zones and compact standalone items cleanly in one
+                // aligned column (LR) or row (TB) so small items never float
+                // beside a tall zone leaving empty vertical void underneath.
+                'elk.aspectRatio':
+                  largeZones.length > 0
+                    ? horizontal
+                      ? '0.25'
+                      : '4.0'
+                    : horizontal
+                      ? '0.55'
+                      : '2.4',
+                'elk.padding': '[top=0,left=0,bottom=0,right=0]',
+                'elk.spacing.nodeNode': String(policy.gapX),
+              },
+              children: infraEntries,
+            })
+          }
         }
       }
 
@@ -703,16 +722,16 @@ function createElkNode(
         return total
       }
 
-      // Sort components by descending complexity (stable on original order) so
-      // tall multi-branch components share the top band and uniform 1:1
-      // components pack into crisp, even rows below.
-      const sortedComponents = [...partition.edgeBearingComponents].sort(
-        (a, b) =>
-          countSubtreeNodes(b.childIds) - countSubtreeNodes(a.childIds) ||
-          b.edges.length - a.edges.length,
-      )
+      const orderedComponents =
+        policy.sortComponents === 'size'
+          ? [...partition.edgeBearingComponents].sort(
+              (a, b) =>
+                countSubtreeNodes(b.childIds) - countSubtreeNodes(a.childIds) ||
+                b.edges.length - a.edges.length,
+            )
+          : partition.edgeBearingComponents
 
-      const componentNodes: Array<ElkNode> = sortedComponents.map(
+      const componentNodes: Array<ElkNode> = orderedComponents.map(
         (component, idx) => ({
           id: `${VIRTUAL_ELK_NODE_PREFIX}component:${node.id}:${idx}`,
           layoutOptions: {
@@ -721,7 +740,7 @@ function createElkNode(
             'elk.edgeRouting': 'ORTHOGONAL',
             'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
             'elk.padding': '[top=0,left=0,bottom=0,right=0]',
-            'elk.spacing.nodeNode': '28',
+            'elk.spacing.nodeNode': String(policy.gapX),
             'elk.layered.spacing.nodeNodeBetweenLayers': '64',
             'elk.layered.spacing.edgeNodeBetweenLayers': '24',
             'elk.layered.spacing.edgeEdgeBetweenLayers': '16',
@@ -738,28 +757,31 @@ function createElkNode(
         }),
       )
 
-      if (componentNodes.length >= 2) {
+      const gridItems = [...unseparatedEdgeFreeNodes, ...componentNodes]
+      if (policy.separateEdgeFree && componentNodes.length >= 2) {
         packedChildren.push({
           id: `${VIRTUAL_ELK_NODE_PREFIX}components:${node.id}`,
           layoutOptions: {
             'elk.algorithm': 'rectpacking',
             'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
-            'elk.aspectRatio': String(node.groupLayout?.aspectRatio ?? 1.45),
+            'elk.aspectRatio': String(policy.componentAspectRatio),
             'elk.padding': '[top=0,left=0,bottom=0,right=0]',
-            'elk.spacing.nodeNode': '36',
+            'elk.spacing.nodeNode': String(policy.gapX + 8),
           },
           children: componentNodes,
         })
-      } else if (componentNodes.length === 1 && componentNodes[0]) {
-        packedChildren.push(componentNodes[0])
+      } else {
+        packedChildren.push(...gridItems)
       }
 
+      const outerAspectRatio = node.groupLayout?.aspectRatio ?? 1.6
       const packedLayoutOptions: LayoutOptions = {
         'elk.algorithm': 'rectpacking',
         'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
-        'elk.aspectRatio': String(node.groupLayout?.aspectRatio ?? 1.6),
-        'elk.padding': layoutOptions['elk.padding'] ?? '[top=36,left=36,bottom=36,right=36]',
-        'elk.spacing.nodeNode': '48',
+        'elk.aspectRatio': String(outerAspectRatio),
+        'elk.padding':
+          layoutOptions['elk.padding'] ?? '[top=36,left=36,bottom=36,right=36]',
+        'elk.spacing.nodeNode': String(policy.gapX + 20),
       }
 
       return {

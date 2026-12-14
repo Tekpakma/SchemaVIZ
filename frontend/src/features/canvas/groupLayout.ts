@@ -1,6 +1,8 @@
 import type { LayoutOptions } from 'elkjs/lib/elk-api'
 
 import type {
+  CanvasComponentPackingMode,
+  CanvasComponentSortOrder,
   CanvasGroupLayoutPolicy,
   CanvasGroupLayoutStrategy,
   CanvasGroupNode,
@@ -17,9 +19,14 @@ import type {
 
 type ResolvedStrategy = Exclude<CanvasGroupLayoutStrategy, 'auto' | 'nested'>
 
-type ResolvedGroupLayoutPolicy = {
+export type ResolvedGroupLayoutPolicy = {
   strategy: CanvasGroupLayoutStrategy
   aspectRatio: number
+  packComponents: CanvasComponentPackingMode
+  sortComponents: CanvasComponentSortOrder
+  separateEdgeFree: boolean
+  componentAspectRatio: number
+  largeZoneChildThreshold: number
   gapX: number
   gapY: number
   labelGap: number
@@ -31,9 +38,14 @@ type ResolvedGroupLayoutPolicy = {
   }
 }
 
-const DEFAULT_GROUP_LAYOUT_POLICY: ResolvedGroupLayoutPolicy = {
+export const DEFAULT_GROUP_LAYOUT_POLICY: ResolvedGroupLayoutPolicy = {
   strategy: 'auto',
   aspectRatio: 1.35,
+  packComponents: 'auto',
+  sortComponents: 'size',
+  separateEdgeFree: true,
+  componentAspectRatio: 1.45,
+  largeZoneChildThreshold: 3,
   gapX: 28,
   gapY: 28,
   labelGap: 12,
@@ -70,7 +82,7 @@ function readStrategy(
   return DEFAULT_GROUP_LAYOUT_POLICY.strategy
 }
 
-function resolveGroupLayoutPolicy(
+export function resolveGroupLayoutPolicy(
   policy: CanvasGroupLayoutPolicy | undefined,
 ): ResolvedGroupLayoutPolicy {
   const padding = policy?.padding
@@ -80,6 +92,26 @@ function resolveGroupLayoutPolicy(
     aspectRatio: getPositiveNumber(
       policy?.aspectRatio,
       DEFAULT_GROUP_LAYOUT_POLICY.aspectRatio,
+    ),
+    packComponents:
+      policy?.packComponents === 'off' || policy?.packComponents === 'auto'
+        ? policy.packComponents
+        : DEFAULT_GROUP_LAYOUT_POLICY.packComponents,
+    sortComponents:
+      policy?.sortComponents === 'order' || policy?.sortComponents === 'size'
+        ? policy.sortComponents
+        : DEFAULT_GROUP_LAYOUT_POLICY.sortComponents,
+    separateEdgeFree:
+      typeof policy?.separateEdgeFree === 'boolean'
+        ? policy.separateEdgeFree
+        : DEFAULT_GROUP_LAYOUT_POLICY.separateEdgeFree,
+    componentAspectRatio: getPositiveNumber(
+      policy?.componentAspectRatio,
+      DEFAULT_GROUP_LAYOUT_POLICY.componentAspectRatio,
+    ),
+    largeZoneChildThreshold: getPositiveNumber(
+      policy?.largeZoneChildThreshold,
+      DEFAULT_GROUP_LAYOUT_POLICY.largeZoneChildThreshold,
     ),
     gapX: getPositiveNumber(policy?.gapX, DEFAULT_GROUP_LAYOUT_POLICY.gapX),
     gapY: getPositiveNumber(policy?.gapY, DEFAULT_GROUP_LAYOUT_POLICY.gapY),

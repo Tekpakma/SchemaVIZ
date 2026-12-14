@@ -15,6 +15,7 @@ import {
   getParentNodeIdByNodeId,
   isRenderableCanvasEdge,
 } from '@/features/canvas/compoundGraph'
+import { measureLeafNodeHeight } from '@/features/canvas/measureLeafNodeHeight'
 import type { StyleTemplate } from '@/api/contracts'
 import type {
   GenerationRunResponse,
@@ -774,6 +775,12 @@ export function getGenerationPreviewCanvasGraph(
         styleContent.dimensions,
         styleOverrides?.presentation,
       )
+      const measuredHeight = measureLeafNodeHeight({
+        html: styleContent.html,
+        width: frame.width,
+        minHeight: frame.height,
+        presentation: styleOverrides?.presentation,
+      })
 
       modelNodes.push({
         id: node.id,
@@ -784,7 +791,7 @@ export function getGenerationPreviewCanvasGraph(
         x: 0,
         y: 0,
         width: frame.width,
-        height: frame.height,
+        height: measuredHeight,
         lexicalJson: '',
         html: styleContent.html,
         contentHeight: 0,
@@ -828,7 +835,7 @@ export function getGenerationPreviewCanvasGraph(
   if (crossesHierarchy) {
     for (const group of groupNodes) {
       if (group.kind === 'group' && nestedGroupIds.has(group.id)) {
-        group.groupLayout = { strategy: 'nested' }
+        group.groupLayout = { ...group.groupLayout, strategy: 'nested' }
       }
     }
   }
