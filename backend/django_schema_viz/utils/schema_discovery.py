@@ -627,6 +627,36 @@ class SchemaDiscoveryService:
         except LookupError:
             return None
 
+    @staticmethod
+    def _humanize_relation_name(text: str) -> str:
+        cleaned = text.replace("_", " ").strip()
+        if not cleaned:
+            return text
+        return " ".join(
+            word if word.isupper() else word.capitalize()
+            for word in cleaned.split()
+        )
+
+    @classmethod
+    def _resolve_relation_display_label(
+        cls,
+        *,
+        owner_meta,
+        related_meta,
+        relation_name: str,
+        field_verbose_name: str | None,
+        is_many: bool,
+        is_reverse: bool,
+        duplicate_target: bool,
+    ) -> str:
+        explicit = owner_meta.get_relation_label(relation_name)
+        if explicit:
+            return explicit
+        if duplicate_target:
+            raw = relation_name if is_reverse else (field_verbose_name or relation_name)
+            return cls._humanize_relation_name(raw)
+        return related_meta.plural_name if is_many else related_meta.display_name
+
     @classmethod
     def get_model_info(cls, model: type[models.Model], user=None) -> ModelInfo:
         """Get detailed information about a model, including fields and relations."""
@@ -635,10 +665,37 @@ class SchemaDiscoveryService:
         db_metadata_map = load_db_metadata_map()
         meta = resolve_model_metadata(model, db_metadata_map=db_metadata_map)
 
+        # Count accessible relations per (target_model, is_reverse) so multiple
+        # relations targeting the same model disambiguate via their field name
+        # while unique relations automatically inherit the target's display_name.
+        target_counts: dict[tuple[str, bool], int] = {}
+        all_fields = list(model._meta.get_fields())
+        for field in all_fields:
+            if isinstance(field, (ForeignKey, OneToOneField, ManyToManyField)):
+                rel_ref = f"{field.related_model._meta.app_label}.{field.related_model._meta.model_name}"
+                if is_model_accessible_for_user(
+                    user,
+                    field.related_model._meta.app_label,
+                    field.related_model._meta.model_name,
+                ):
+                    target_counts[(rel_ref, False)] = (
+                        target_counts.get((rel_ref, False), 0) + 1
+                    )
+            elif isinstance(field, (ManyToOneRel, ManyToManyRel, OneToOneRel)):
+                rel_ref = f"{field.related_model._meta.app_label}.{field.related_model._meta.model_name}"
+                if is_model_accessible_for_user(
+                    user,
+                    field.related_model._meta.app_label,
+                    field.related_model._meta.model_name or "",
+                ):
+                    target_counts[(rel_ref, True)] = (
+                        target_counts.get((rel_ref, True), 0) + 1
+                    )
+
         fields: list[FieldInfo] = []
         relations: list[RelationInfo] = []
 
-        for field in model._meta.get_fields():
+        for field in all_fields:
             # Process related fields (ForeignKey, ManyToManyField, etc.)
             if isinstance(field, (ForeignKey, OneToOneField)):
                 # Check if related model is accessible
@@ -650,15 +707,27 @@ class SchemaDiscoveryService:
                 ):
                     continue
 
+                rel_ref = f"{related_app_label}.{related_model_name}"
+                related_meta = resolve_model_metadata(
+                    field.related_model, db_metadata_map=db_metadata_map
+                )
                 relation = RelationInfo(
                     name=field.name,
                     type=field.__class__.__name__,
-                    related_model=f"{related_app_label}.{related_model_name}",
+                    related_model=rel_ref,
                     related_name=field.remote_field.name,
                     on_delete=field.remote_field.on_delete.__name__,
                     verbose_name=str(field.verbose_name),
                     help_text=str(field.help_text) if field.help_text else None,
-                    display_label=meta.get_relation_label(field.name),
+                    display_label=cls._resolve_relation_display_label(
+                        owner_meta=meta,
+                        related_meta=related_meta,
+                        relation_name=field.name,
+                        field_verbose_name=str(field.verbose_name),
+                        is_many=False,
+                        is_reverse=False,
+                        duplicate_target=target_counts.get((rel_ref, False), 0) > 1,
+                    ),
                     preferred=meta.is_preferred_relation(field.name),
                 )
                 relations.append(relation)
@@ -671,14 +740,26 @@ class SchemaDiscoveryService:
                     user, related_app_label, related_model_name
                 ):
                     continue
+                rel_ref = f"{related_app_label}.{related_model_name}"
+                related_meta = resolve_model_metadata(
+                    field.related_model, db_metadata_map=db_metadata_map
+                )
                 relation = RelationInfo(
                     name=field.name,
                     type=field.__class__.__name__,
-                    related_model=f"{related_app_label}.{related_model_name}",
+                    related_model=rel_ref,
                     related_name=field.remote_field.name,
                     verbose_name=str(field.verbose_name),
                     help_text=str(field.help_text) if field.help_text else None,
-                    display_label=meta.get_relation_label(field.name),
+                    display_label=cls._resolve_relation_display_label(
+                        owner_meta=meta,
+                        related_meta=related_meta,
+                        relation_name=field.name,
+                        field_verbose_name=str(field.verbose_name),
+                        is_many=True,
+                        is_reverse=False,
+                        duplicate_target=target_counts.get((rel_ref, False), 0) > 1,
+                    ),
                     preferred=meta.is_preferred_relation(field.name),
                 )
                 relations.append(relation)
@@ -693,19 +774,27 @@ class SchemaDiscoveryService:
                 ):
                     continue
                 accessor_name = field.get_accessor_name() or field.name
+                rel_ref = f"{related_app_label}.{related_model_name}"
                 related_meta = resolve_model_metadata(
                     field.related_model, db_metadata_map=db_metadata_map
                 )
                 relation = RelationInfo(
                     name=accessor_name,
                     type=field.__class__.__name__,
-                    related_model=f"{related_app_label}.{related_model_name}",
+                    related_model=rel_ref,
                     related_name=field.field.name,
                     verbose_name=str(field.related_model._meta.verbose_name),
                     help_text=None,
                     reverse=True,
-                    display_label=meta.get_relation_label(accessor_name)
-                    or related_meta.plural_name,
+                    display_label=cls._resolve_relation_display_label(
+                        owner_meta=meta,
+                        related_meta=related_meta,
+                        relation_name=accessor_name,
+                        field_verbose_name=None,
+                        is_many=not isinstance(field, OneToOneRel),
+                        is_reverse=True,
+                        duplicate_target=target_counts.get((rel_ref, True), 0) > 1,
+                    ),
                     preferred=meta.is_preferred_relation(accessor_name),
                 )
                 relations.append(relation)

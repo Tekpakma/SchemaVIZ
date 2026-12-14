@@ -94,6 +94,19 @@ def _clean_str(value: Any) -> str | None:
     return None
 
 
+def _default_pluralize(display_name: str) -> str:
+    """Derive a default English plural when ``display_name`` is set without ``plural_name``."""
+    stripped = display_name.strip()
+    if not stripped:
+        return stripped
+    lower = stripped.lower()
+    if len(stripped) >= 2 and lower.endswith("y") and lower[-2] not in "aeiou":
+        return f"{stripped[:-1]}ies"
+    if lower.endswith(("s", "x", "z", "ch", "sh")):
+        return f"{stripped}es"
+    return f"{stripped}s"
+
+
 def _clean_tier(value: Any) -> str | None:
     if isinstance(value, str):
         normalized = value.strip().lower()
@@ -215,19 +228,23 @@ def resolve_model_metadata(
 
     display_name = str(model._meta.verbose_name)
     plural_name = str(model._meta.verbose_name_plural)
+    display_name_layer = -1
+    plural_name_layer = -1
     description: str | None = None
     category: str | None = None
     tier: str | None = None
     relation_labels: dict[str, str] = {}
     preferred_relations: tuple[str, ...] = ()
 
-    for layer in layers:
+    for idx, layer in enumerate(layers):
         if not layer:
             continue
         if (val := _clean_str(layer.get("display_name"))) is not None:
             display_name = val
+            display_name_layer = idx
         if (val := _clean_str(layer.get("plural_name"))) is not None:
             plural_name = val
+            plural_name_layer = idx
         if (val := _clean_str(layer.get("description"))) is not None:
             description = val
         if (val := _clean_str(layer.get("category"))) is not None:
@@ -238,6 +255,9 @@ def resolve_model_metadata(
         prefs = _clean_preferred_relations(layer.get("preferred_relations"))
         if prefs:
             preferred_relations = prefs
+
+    if display_name_layer > plural_name_layer:
+        plural_name = _default_pluralize(display_name)
 
     return ResolvedModelMetadata(
         display_name=display_name,

@@ -206,3 +206,115 @@ class ModelDisplayMetadataTests(APITestCase):
 
         deleted = self.client.delete(f"/schema-viz/model-metadata/{body['id']}/")
         self.assertEqual(deleted.status_code, 204)
+
+    def test_forward_and_reverse_relation_labels_infer_from_target_display_name(self):
+        """Unique relations inherit target display_name / plural_name automatically."""
+        ModelDisplayMetadata.objects.create(
+            model_ref="infrastructure.businessgroup",
+            display_name="Tenant Landscape",
+            plural_name="Tenant Landscapes",
+        )
+        ModelDisplayMetadata.objects.create(
+            model_ref="infrastructure.server",
+            display_name="Compute Host",
+            plural_name="Compute Hosts",
+        )
+        self.client.force_authenticate(self.member)
+
+        # Forward FK Server.business_group -> inherits BusinessGroup.display_name
+        srv_detail = self.client.get(
+            "/schema-viz/model-details/",
+            {"appLabel": "infrastructure", "modelName": "server"},
+        )
+        self.assertEqual(srv_detail.status_code, 200)
+        bg_rel = next(
+            r for r in srv_detail.json()["relations"] if r["name"] == "business_group"
+        )
+        self.assertEqual(bg_rel["displayLabel"], "Tenant Landscape")
+
+        # Reverse relation BusinessGroup.servers -> inherits Server.plural_name
+        bg_detail = self.client.get(
+            "/schema-viz/model-details/",
+            {"appLabel": "infrastructure", "modelName": "businessgroup"},
+        )
+        self.assertEqual(bg_detail.status_code, 200)
+        srv_rel = next(
+            r for r in bg_detail.json()["relations"] if r["name"] == "servers"
+        )
+        self.assertEqual(srv_rel["displayLabel"], "Compute Hosts")
+
+    def test_plural_name_auto_derived_from_display_name_unless_overridden(self):
+        schema_viz_model(display_name="Company")(BusinessGroup)
+        self.assertEqual(resolve_model_metadata(BusinessGroup).plural_name, "Companies")
+
+        schema_viz_model(display_name="Deployment Stack")(Server)
+        self.assertEqual(resolve_model_metadata(Server).plural_name, "Deployment Stacks")
+
+        schema_viz_model(display_name="Person", plural_name="People")(Network)
+        self.assertEqual(resolve_model_metadata(Network).plural_name, "People")
+
+        # Higher-priority display_name override without plural_name re-derives plural
+        ModelDisplayMetadata.objects.create(
+            model_ref="infrastructure.network",
+            display_name="Virtual Switch",
+        )
+        self.assertEqual(resolve_model_metadata(Network).plural_name, "Virtual Switches")
+
+    def test_duplicate_target_relations_disambiguate_and_explicit_override_wins(self):
+        from django_schema_viz.utils.model_metadata import ResolvedModelMetadata
+        from django_schema_viz.utils.schema_discovery import SchemaDiscoveryService
+
+        owner_plain = ResolvedModelMetadata(
+            display_name="Load Balancer", plural_name="Load Balancers"
+        )
+        owner_explicit = ResolvedModelMetadata(
+            display_name="Company",
+            plural_name="Companies",
+            relation_labels={"contracts_2": "Consumed Contracts"},
+        )
+        target_nw_port = ResolvedModelMetadata(
+            display_name="Network Interface", plural_name="Network Interfaces"
+        )
+        target_contract = ResolvedModelMetadata(
+            display_name="Contract", plural_name="Contracts"
+        )
+
+        # Unique forward relation -> target display_name
+        self.assertEqual(
+            SchemaDiscoveryService._resolve_relation_display_label(
+                owner_meta=owner_plain,
+                related_meta=target_nw_port,
+                relation_name="nw_port",
+                field_verbose_name="nw port",
+                is_many=False,
+                is_reverse=False,
+                duplicate_target=False,
+            ),
+            "Network Interface",
+        )
+        # Multiple forward relations to same target -> humanized field verbose_name
+        self.assertEqual(
+            SchemaDiscoveryService._resolve_relation_display_label(
+                owner_meta=owner_plain,
+                related_meta=target_nw_port,
+                relation_name="backend_interface",
+                field_verbose_name="backend interface",
+                is_many=True,
+                is_reverse=False,
+                duplicate_target=True,
+            ),
+            "Backend Interface",
+        )
+        # Explicit relation_labels override still wins over both
+        self.assertEqual(
+            SchemaDiscoveryService._resolve_relation_display_label(
+                owner_meta=owner_explicit,
+                related_meta=target_contract,
+                relation_name="contracts_2",
+                field_verbose_name=None,
+                is_many=True,
+                is_reverse=True,
+                duplicate_target=True,
+            ),
+            "Consumed Contracts",
+        )
