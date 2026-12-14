@@ -14,12 +14,16 @@ Resolution precedence (highest → lowest):
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal, TypeVar
 
 from django.db import OperationalError, ProgrammingError, models
 
 from ..conf import get_setting
+
+SchemaVizTier = Literal["core", "advanced"]
+_ModelT = TypeVar("_ModelT", bound=type[models.Model])
 
 VALID_TIERS = frozenset({"core", "advanced"})
 ALLOWED_METADATA_ATTRS = frozenset(
@@ -64,13 +68,14 @@ def schema_viz_model(
     plural_name: str | None = None,
     description: str | None = None,
     category: str | None = None,
-    tier: str | None = None,
-    relation_labels: dict[str, str] | None = None,
-    preferred_relations: list[str] | tuple[str, ...] | None = None,
+    tier: SchemaVizTier | None = None,
+    relation_labels: Mapping[str, str] | None = None,
+    preferred_relations: Sequence[str] | None = None,
 ):
     """Class decorator attaching SchemaVIZ-only display metadata to a Django model.
 
     Never touches ``model._meta``, so Django Admin and migrations remain unaffected.
+    Preserves the decorated model class type for static type checkers.
     """
     payload: dict[str, Any] = {}
     if display_name is not None:
@@ -88,11 +93,11 @@ def schema_viz_model(
     if preferred_relations is not None:
         payload["preferred_relations"] = list(preferred_relations)
 
-    def decorator(cls: type[models.Model]) -> type[models.Model]:
+    def decorator(cls: _ModelT) -> _ModelT:
         existing = getattr(cls, "_schema_viz_meta", None)
         merged = dict(existing) if isinstance(existing, dict) else {}
         merged.update(payload)
-        setattr(cls, "_schema_viz_meta", merged)
+        cls._schema_viz_meta = merged
         return cls
 
     return decorator

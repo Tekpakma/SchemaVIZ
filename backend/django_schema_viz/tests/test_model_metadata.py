@@ -382,3 +382,16 @@ class ModelDisplayMetadataTests(APITestCase):
         self.assertIn("django_schema_viz.E007", ids)
         self.assertIn("django_schema_viz.E008", ids)
         self.assertIn("django_schema_viz.W003", ids)
+
+    def test_system_check_validates_schema_viz_model_decorator(self):
+        from django_schema_viz.checks import check_model_display_metadata
+
+        schema_viz_model(
+            category="Compute",
+            tier="core",
+            preferred_relations=["nonexistent_rel"],
+        )(Server)
+        issues = check_model_display_metadata(app_configs=None)
+        self.assertEqual([i.id for i in issues], ["django_schema_viz.E004"])
+        self.assertIn("@schema_viz_model", issues[0].msg)
+        self.assertIs(issues[0].obj, Server)

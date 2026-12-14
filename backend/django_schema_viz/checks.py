@@ -88,9 +88,10 @@ def _validate_metadata_entry(
     declared: dict[str, Any],
     source: str,
     allowed_categories: frozenset[str] | None,
+    is_model_source: bool = False,
 ) -> list:
     issues: list = []
-    obj = model if source.endswith("SchemaVizMeta") else None
+    obj = model if is_model_source else None
 
     unknown = sorted(set(declared.keys()) - ALLOWED_METADATA_ATTRS)
     if unknown:
@@ -274,12 +275,18 @@ def check_model_display_metadata(app_configs, **kwargs):
         ):
             annotated_models.append(model)
             declared = _extract_raw_model_meta(model)
+            source = (
+                f"{model._meta.label}.SchemaVizMeta"
+                if hasattr(model, "SchemaVizMeta")
+                else f"{model._meta.label} (@schema_viz_model)"
+            )
             issues.extend(
                 _validate_metadata_entry(
                     model=model,
                     declared=declared,
-                    source=f"{model._meta.label}.SchemaVizMeta",
+                    source=source,
                     allowed_categories=allowed_categories,
+                    is_model_source=True,
                 )
             )
 
