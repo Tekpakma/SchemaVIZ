@@ -930,6 +930,146 @@ paths:
               schema:
                 $ref: '#/components/schemas/ModelDetailNotFound'
           description: ''
+  /schema-viz/model-metadata/:
+    get:
+      operationId: schemaVizModelMetadataList
+      description: Lists admin-defined SchemaVIZ display names, categories, tiers,
+        and relation labels.
+      summary: List Model Display Metadata Overrides
+      tags:
+      - System
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ModelDisplayMetadata'
+          description: ''
+    post:
+      operationId: schemaVizModelMetadataCreate
+      description: Admin-only CRUD API for SchemaVIZ display metadata overrides.
+      summary: Create Model Display Metadata Override
+      tags:
+      - System
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelDisplayMetadataRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelDisplayMetadata'
+          description: ''
+  /schema-viz/model-metadata/{id}/:
+    get:
+      operationId: schemaVizModelMetadataRetrieve
+      description: Admin-only CRUD API for SchemaVIZ display metadata overrides.
+      summary: Get Model Display Metadata Override
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Model Display Metadata.
+        required: true
+      tags:
+      - System
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelDisplayMetadata'
+          description: ''
+    put:
+      operationId: schemaVizModelMetadataUpdate
+      description: Admin-only CRUD API for SchemaVIZ display metadata overrides.
+      summary: Update Model Display Metadata Override
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Model Display Metadata.
+        required: true
+      tags:
+      - System
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelDisplayMetadataRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelDisplayMetadata'
+          description: ''
+    patch:
+      operationId: schemaVizModelMetadataPartialUpdate
+      description: Admin-only CRUD API for SchemaVIZ display metadata overrides.
+      summary: Patch Model Display Metadata Override
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Model Display Metadata.
+        required: true
+      tags:
+      - System
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedModelDisplayMetadataRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelDisplayMetadata'
+          description: ''
+    delete:
+      operationId: schemaVizModelMetadataDestroy
+      description: Admin-only CRUD API for SchemaVIZ display metadata overrides.
+      summary: Delete Model Display Metadata Override
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this Model Display Metadata.
+        required: true
+      tags:
+      - System
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /schema-viz/model-registry/:
     get:
       operationId: schemaVizModelRegistryList
@@ -979,8 +1119,7 @@ paths:
       - in: path
         name: id
         schema:
-          type: integer
-        description: A unique integer value identifying this Model Registry.
+          type: string
         required: true
       tags:
       - System
@@ -1001,8 +1140,7 @@ paths:
       - in: path
         name: id
         schema:
-          type: integer
-        description: A unique integer value identifying this Model Registry.
+          type: string
         required: true
       tags:
       - System
@@ -1029,8 +1167,7 @@ paths:
       - in: path
         name: id
         schema:
-          type: integer
-        description: A unique integer value identifying this Model Registry.
+          type: string
         required: true
       tags:
       - System
@@ -1056,8 +1193,7 @@ paths:
       - in: path
         name: id
         schema:
-          type: integer
-        description: A unique integer value identifying this Model Registry.
+          type: string
         required: true
       tags:
       - System
@@ -2030,6 +2166,9 @@ components:
           type: string
       required:
       - version
+    BlankEnum:
+      enum:
+      - ''
     Drawing:
       type: object
       properties:
@@ -3215,6 +3354,103 @@ components:
           type: string
       required:
       - error
+    ModelDisplayMetadata:
+      type: object
+      description: Admin serializer for SchemaVIZ-only model display overrides (leaves
+        Django Admin untouched).
+      properties:
+        id:
+          type: string
+          format: uuid
+        modelRef:
+          type: string
+          description: Canonical lowercase model reference, e.g. "configdb.stack".
+          maxLength: 255
+        displayName:
+          type: string
+          description: SchemaVIZ-only display name (leaves Django Admin untouched).
+          maxLength: 200
+        pluralName:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          description: Short domain hint shown in the Builder explorer and AI tools.
+        category:
+          type: string
+          description: Domain category for grouping models (e.g. "Compute", "Network",
+            "SAP").
+          maxLength: 120
+        tier:
+          description: |-
+            Mark as "core" to surface by default or "advanced" to tuck behind Show All.
+
+            * `` - Default
+            * `core` - Core
+            * `advanced` - Advanced
+          oneOf:
+          - $ref: '#/components/schemas/TierEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        relationLabels:
+          description: 'Map of relation accessor name -> readable label, e.g. {"nw_ports":
+            "Network Interfaces"}.'
+        preferredRelations:
+          description: Ordered list of canonical relation names ranked first, e.g.
+            ["servers", "services"].
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - createdAt
+      - id
+      - modelRef
+      - updatedAt
+    ModelDisplayMetadataRequest:
+      type: object
+      description: Admin serializer for SchemaVIZ-only model display overrides (leaves
+        Django Admin untouched).
+      properties:
+        modelRef:
+          type: string
+          minLength: 1
+          description: Canonical lowercase model reference, e.g. "configdb.stack".
+          maxLength: 255
+        displayName:
+          type: string
+          description: SchemaVIZ-only display name (leaves Django Admin untouched).
+          maxLength: 200
+        pluralName:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          description: Short domain hint shown in the Builder explorer and AI tools.
+        category:
+          type: string
+          description: Domain category for grouping models (e.g. "Compute", "Network",
+            "SAP").
+          maxLength: 120
+        tier:
+          description: |-
+            Mark as "core" to surface by default or "advanced" to tuck behind Show All.
+
+            * `` - Default
+            * `core` - Core
+            * `advanced` - Advanced
+          oneOf:
+          - $ref: '#/components/schemas/TierEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        relationLabels:
+          description: 'Map of relation accessor name -> readable label, e.g. {"nw_ports":
+            "Network Interfaces"}.'
+        preferredRelations:
+          description: Ordered list of canonical relation names ranked first, e.g.
+            ["servers", "services"].
+      required:
+      - modelRef
     ModelInfo:
       type: object
       properties:
@@ -3234,6 +3470,19 @@ components:
           type: string
         managed:
           type: boolean
+        displayName:
+          type: string
+        pluralName:
+          type: string
+        description:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        tier:
+          type: string
+          nullable: true
         fields:
           type: array
           items:
@@ -3277,6 +3526,19 @@ components:
           type: string
         managed:
           type: boolean
+        displayName:
+          type: string
+        pluralName:
+          type: string
+        description:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        tier:
+          type: string
+          nullable: true
       required:
       - abstract
       - appLabel
@@ -3514,6 +3776,47 @@ components:
           nullable: true
           description: Optional ordering for featured templates. Lower ranks appear
             first.
+    PatchedModelDisplayMetadataRequest:
+      type: object
+      description: Admin serializer for SchemaVIZ-only model display overrides (leaves
+        Django Admin untouched).
+      properties:
+        modelRef:
+          type: string
+          minLength: 1
+          description: Canonical lowercase model reference, e.g. "configdb.stack".
+          maxLength: 255
+        displayName:
+          type: string
+          description: SchemaVIZ-only display name (leaves Django Admin untouched).
+          maxLength: 200
+        pluralName:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          description: Short domain hint shown in the Builder explorer and AI tools.
+        category:
+          type: string
+          description: Domain category for grouping models (e.g. "Compute", "Network",
+            "SAP").
+          maxLength: 120
+        tier:
+          description: |-
+            Mark as "core" to surface by default or "advanced" to tuck behind Show All.
+
+            * `` - Default
+            * `core` - Core
+            * `advanced` - Advanced
+          oneOf:
+          - $ref: '#/components/schemas/TierEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        relationLabels:
+          description: 'Map of relation accessor name -> readable label, e.g. {"nw_ports":
+            "Network Interfaces"}.'
+        preferredRelations:
+          description: Ordered list of canonical relation names ranked first, e.g.
+            ["servers", "services"].
     PatchedModelTemplateDefaultRequest:
       type: object
       properties:
@@ -3990,6 +4293,11 @@ components:
           type: string
           nullable: true
         reverse:
+          type: boolean
+        displayLabel:
+          type: string
+          nullable: true
+        preferred:
           type: boolean
       required:
       - name
@@ -4546,6 +4854,15 @@ components:
           nullable: true
       required:
       - nameUnique
+    TierEnum:
+      enum:
+      - core
+      - advanced
+      type: string
+      description: |-
+        * `` - Default
+        * `core` - Core
+        * `advanced` - Advanced
     TourProgress:
       type: object
       properties:

@@ -7,18 +7,22 @@
  */
 import * as zod from 'zod';
 
+export const queryRecordRequestRequestAppLabelMin = 1;
 export const queryRecordRequestRequestAppLabelMax = 100;
 
+export const queryRecordRequestRequestModelNameMin = 1;
 export const queryRecordRequestRequestModelNameMax = 100;
 
+export const queryRecordRequestRequestIdMin = 1;
 
+export const queryRecordRequestRequestSelectFieldsItemMin = 1;
 
 
 export const QueryRecordRequestRequest = zod.object({
-  "appLabel": zod.string().min(1).max(queryRecordRequestRequestAppLabelMax),
-  "modelName": zod.string().min(1).max(queryRecordRequestRequestModelNameMax),
-  "id": zod.string().min(1),
-  "selectFields": zod.array(zod.string().min(1)).optional()
+  "appLabel": zod.string().min(queryRecordRequestRequestAppLabelMin).max(queryRecordRequestRequestAppLabelMax),
+  "modelName": zod.string().min(queryRecordRequestRequestModelNameMin).max(queryRecordRequestRequestModelNameMax),
+  "id": zod.string().min(queryRecordRequestRequestIdMin),
+  "selectFields": zod.array(zod.string().min(queryRecordRequestRequestSelectFieldsItemMin)).optional()
 })
 
 export type QueryRecordRequestRequest = zod.input<typeof QueryRecordRequestRequest>;

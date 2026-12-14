@@ -28,6 +28,8 @@ import type {
   ModelDetailBadRequest,
   ModelDetailForbidden,
   ModelDetailNotFound,
+  ModelDisplayMetadata,
+  ModelDisplayMetadataRequest,
   ModelInfo,
   ModelInfoShort,
   ModelTemplateDefault,
@@ -37,6 +39,7 @@ import type {
   PatchedDrawingRequest,
   PatchedGenerationTemplateWriteRequest,
   PatchedGroupTemplateRequest,
+  PatchedModelDisplayMetadataRequest,
   PatchedModelTemplateDefaultRequest,
   PatchedQLabRegistryEntryRequest,
   PatchedSessionStateUpdateRequest,
@@ -85,6 +88,32 @@ import type {
 } from './zod';
 
 import { schemaVizFetch } from '../fetch.ts';
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
+
 export type schemaVizAppsRetrieveResponse200 = {
   data: AppsListResponse
   status: 200
@@ -192,18 +221,10 @@ export const getSchemaVizDrawingsCreateUrl = () => {
  */
 export const schemaVizDrawingsCreate = async (drawingRequest: DrawingRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizDrawingsCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizDrawingsCreateResponse>(getSchemaVizDrawingsCreateUrl(),
+  return schemaVizFetch<schemaVizDrawingsCreateResponse>(getSchemaVizDrawingsCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(drawingRequest)
+    ...jsonRequestOptions('POST', drawingRequest, options?.headers)
   }
 );}
 
@@ -273,18 +294,10 @@ export const getSchemaVizDrawingsUpdateUrl = (id: string,) => {
 export const schemaVizDrawingsUpdate = async (id: string,
     drawingRequest: DrawingRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizDrawingsUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizDrawingsUpdateResponse>(getSchemaVizDrawingsUpdateUrl(id),
+  return schemaVizFetch<schemaVizDrawingsUpdateResponse>(getSchemaVizDrawingsUpdateUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(drawingRequest)
+    ...jsonRequestOptions('PUT', drawingRequest, options?.headers)
   }
 );}
 
@@ -317,18 +330,10 @@ export const getSchemaVizDrawingsPartialUpdateUrl = (id: string,) => {
 export const schemaVizDrawingsPartialUpdate = async (id: string,
     patchedDrawingRequest?: PatchedDrawingRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizDrawingsPartialUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizDrawingsPartialUpdateResponse>(getSchemaVizDrawingsPartialUpdateUrl(id),
+  return schemaVizFetch<schemaVizDrawingsPartialUpdateResponse>(getSchemaVizDrawingsPartialUpdateUrl(id),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(patchedDrawingRequest)
+    ...jsonRequestOptions('PATCH', patchedDrawingRequest, options?.headers)
   }
 );}
 
@@ -513,18 +518,10 @@ export const getSchemaVizExportCreateUrl = () => {
  */
 export const schemaVizExportCreate = async (statelessExportRequest: StatelessExportRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizExportCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizExportCreateResponse>(getSchemaVizExportCreateUrl(),
+  return schemaVizFetch<schemaVizExportCreateResponse>(getSchemaVizExportCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(statelessExportRequest)
+    ...jsonRequestOptions('POST', statelessExportRequest, options?.headers)
   }
 );}
 
@@ -658,18 +655,10 @@ export const getSchemaVizGenerationRunsCreateUrl = () => {
  */
 export const schemaVizGenerationRunsCreate = async (generationRunRequestRequest: GenerationRunRequestRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizGenerationRunsCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizGenerationRunsCreateResponse>(getSchemaVizGenerationRunsCreateUrl(),
+  return schemaVizFetch<schemaVizGenerationRunsCreateResponse>(getSchemaVizGenerationRunsCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(generationRunRequestRequest)
+    ...jsonRequestOptions('POST', generationRunRequestRequest, options?.headers)
   }
 );}
 
@@ -701,18 +690,10 @@ export const getSchemaVizGenerationRunsValidateCreateUrl = () => {
  */
 export const schemaVizGenerationRunsValidateCreate = async (generationValidateRequestRequest: GenerationValidateRequestRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizGenerationRunsValidateCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizGenerationRunsValidateCreateResponse>(getSchemaVizGenerationRunsValidateCreateUrl(),
+  return schemaVizFetch<schemaVizGenerationRunsValidateCreateResponse>(getSchemaVizGenerationRunsValidateCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(generationValidateRequestRequest)
+    ...jsonRequestOptions('POST', generationValidateRequestRequest, options?.headers)
   }
 );}
 
@@ -862,18 +843,10 @@ export const getSchemaVizGenerationTemplatesCreateUrl = () => {
  */
 export const schemaVizGenerationTemplatesCreate = async (generationTemplateWriteRequest: GenerationTemplateWriteRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizGenerationTemplatesCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizGenerationTemplatesCreateResponse>(getSchemaVizGenerationTemplatesCreateUrl(),
+  return schemaVizFetch<schemaVizGenerationTemplatesCreateResponse>(getSchemaVizGenerationTemplatesCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(generationTemplateWriteRequest)
+    ...jsonRequestOptions('POST', generationTemplateWriteRequest, options?.headers)
   }
 );}
 
@@ -943,18 +916,10 @@ export const getSchemaVizGenerationTemplatesUpdateUrl = (id: string,) => {
 export const schemaVizGenerationTemplatesUpdate = async (id: string,
     generationTemplateWriteRequest: GenerationTemplateWriteRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizGenerationTemplatesUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizGenerationTemplatesUpdateResponse>(getSchemaVizGenerationTemplatesUpdateUrl(id),
+  return schemaVizFetch<schemaVizGenerationTemplatesUpdateResponse>(getSchemaVizGenerationTemplatesUpdateUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(generationTemplateWriteRequest)
+    ...jsonRequestOptions('PUT', generationTemplateWriteRequest, options?.headers)
   }
 );}
 
@@ -987,18 +952,10 @@ export const getSchemaVizGenerationTemplatesPartialUpdateUrl = (id: string,) => 
 export const schemaVizGenerationTemplatesPartialUpdate = async (id: string,
     patchedGenerationTemplateWriteRequest?: PatchedGenerationTemplateWriteRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizGenerationTemplatesPartialUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizGenerationTemplatesPartialUpdateResponse>(getSchemaVizGenerationTemplatesPartialUpdateUrl(id),
+  return schemaVizFetch<schemaVizGenerationTemplatesPartialUpdateResponse>(getSchemaVizGenerationTemplatesPartialUpdateUrl(id),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(patchedGenerationTemplateWriteRequest)
+    ...jsonRequestOptions('PATCH', patchedGenerationTemplateWriteRequest, options?.headers)
   }
 );}
 
@@ -1239,18 +1196,10 @@ export const getSchemaVizGroupTemplatesCreateUrl = () => {
  */
 export const schemaVizGroupTemplatesCreate = async (groupTemplateRequest: GroupTemplateRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizGroupTemplatesCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizGroupTemplatesCreateResponse>(getSchemaVizGroupTemplatesCreateUrl(),
+  return schemaVizFetch<schemaVizGroupTemplatesCreateResponse>(getSchemaVizGroupTemplatesCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(groupTemplateRequest)
+    ...jsonRequestOptions('POST', groupTemplateRequest, options?.headers)
   }
 );}
 
@@ -1330,18 +1279,10 @@ export const getSchemaVizGroupTemplatesUpdateUrl = (id: string,) => {
 export const schemaVizGroupTemplatesUpdate = async (id: string,
     groupTemplateRequest: GroupTemplateRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizGroupTemplatesUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizGroupTemplatesUpdateResponse>(getSchemaVizGroupTemplatesUpdateUrl(id),
+  return schemaVizFetch<schemaVizGroupTemplatesUpdateResponse>(getSchemaVizGroupTemplatesUpdateUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(groupTemplateRequest)
+    ...jsonRequestOptions('PUT', groupTemplateRequest, options?.headers)
   }
 );}
 
@@ -1379,18 +1320,10 @@ export const getSchemaVizGroupTemplatesPartialUpdateUrl = (id: string,) => {
 export const schemaVizGroupTemplatesPartialUpdate = async (id: string,
     patchedGroupTemplateRequest?: PatchedGroupTemplateRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizGroupTemplatesPartialUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizGroupTemplatesPartialUpdateResponse>(getSchemaVizGroupTemplatesPartialUpdateUrl(id),
+  return schemaVizFetch<schemaVizGroupTemplatesPartialUpdateResponse>(getSchemaVizGroupTemplatesPartialUpdateUrl(id),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(patchedGroupTemplateRequest)
+    ...jsonRequestOptions('PATCH', patchedGroupTemplateRequest, options?.headers)
   }
 );}
 
@@ -1499,6 +1432,224 @@ export const schemaVizModelDetailsRetrieve = async (params: SchemaVizModelDetail
 
 
 
+export type schemaVizModelMetadataListResponse200 = {
+  data: ModelDisplayMetadata[]
+  status: 200
+}
+
+export type schemaVizModelMetadataListResponseSuccess = (schemaVizModelMetadataListResponse200) & {
+  headers: Headers;
+};
+;
+
+export type schemaVizModelMetadataListResponse = (schemaVizModelMetadataListResponseSuccess)
+
+export const getSchemaVizModelMetadataListUrl = () => {
+
+
+
+
+  return `/schema-viz/model-metadata/`
+}
+
+/**
+ * Lists admin-defined SchemaVIZ display names, categories, tiers, and relation labels.
+ * @summary List Model Display Metadata Overrides
+ */
+export const schemaVizModelMetadataList = async ( options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelMetadataListResponse> => {
+
+  return schemaVizFetch<schemaVizModelMetadataListResponse>(getSchemaVizModelMetadataListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type schemaVizModelMetadataCreateResponse201 = {
+  data: ModelDisplayMetadata
+  status: 201
+}
+
+export type schemaVizModelMetadataCreateResponseSuccess = (schemaVizModelMetadataCreateResponse201) & {
+  headers: Headers;
+};
+;
+
+export type schemaVizModelMetadataCreateResponse = (schemaVizModelMetadataCreateResponseSuccess)
+
+export const getSchemaVizModelMetadataCreateUrl = () => {
+
+
+
+
+  return `/schema-viz/model-metadata/`
+}
+
+/**
+ * Admin-only CRUD API for SchemaVIZ display metadata overrides.
+ * @summary Create Model Display Metadata Override
+ */
+export const schemaVizModelMetadataCreate = async (modelDisplayMetadataRequest: ModelDisplayMetadataRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelMetadataCreateResponse> => {
+
+  return schemaVizFetch<schemaVizModelMetadataCreateResponse>(getSchemaVizModelMetadataCreateUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', modelDisplayMetadataRequest, options?.headers)
+  }
+);}
+
+
+
+export type schemaVizModelMetadataRetrieveResponse200 = {
+  data: ModelDisplayMetadata
+  status: 200
+}
+
+export type schemaVizModelMetadataRetrieveResponseSuccess = (schemaVizModelMetadataRetrieveResponse200) & {
+  headers: Headers;
+};
+;
+
+export type schemaVizModelMetadataRetrieveResponse = (schemaVizModelMetadataRetrieveResponseSuccess)
+
+export const getSchemaVizModelMetadataRetrieveUrl = (id: string,) => {
+
+
+
+
+  return `/schema-viz/model-metadata/${id}/`
+}
+
+/**
+ * Admin-only CRUD API for SchemaVIZ display metadata overrides.
+ * @summary Get Model Display Metadata Override
+ */
+export const schemaVizModelMetadataRetrieve = async (id: string, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelMetadataRetrieveResponse> => {
+
+  return schemaVizFetch<schemaVizModelMetadataRetrieveResponse>(getSchemaVizModelMetadataRetrieveUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type schemaVizModelMetadataUpdateResponse200 = {
+  data: ModelDisplayMetadata
+  status: 200
+}
+
+export type schemaVizModelMetadataUpdateResponseSuccess = (schemaVizModelMetadataUpdateResponse200) & {
+  headers: Headers;
+};
+;
+
+export type schemaVizModelMetadataUpdateResponse = (schemaVizModelMetadataUpdateResponseSuccess)
+
+export const getSchemaVizModelMetadataUpdateUrl = (id: string,) => {
+
+
+
+
+  return `/schema-viz/model-metadata/${id}/`
+}
+
+/**
+ * Admin-only CRUD API for SchemaVIZ display metadata overrides.
+ * @summary Update Model Display Metadata Override
+ */
+export const schemaVizModelMetadataUpdate = async (id: string,
+    modelDisplayMetadataRequest: ModelDisplayMetadataRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelMetadataUpdateResponse> => {
+
+  return schemaVizFetch<schemaVizModelMetadataUpdateResponse>(getSchemaVizModelMetadataUpdateUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', modelDisplayMetadataRequest, options?.headers)
+  }
+);}
+
+
+
+export type schemaVizModelMetadataPartialUpdateResponse200 = {
+  data: ModelDisplayMetadata
+  status: 200
+}
+
+export type schemaVizModelMetadataPartialUpdateResponseSuccess = (schemaVizModelMetadataPartialUpdateResponse200) & {
+  headers: Headers;
+};
+;
+
+export type schemaVizModelMetadataPartialUpdateResponse = (schemaVizModelMetadataPartialUpdateResponseSuccess)
+
+export const getSchemaVizModelMetadataPartialUpdateUrl = (id: string,) => {
+
+
+
+
+  return `/schema-viz/model-metadata/${id}/`
+}
+
+/**
+ * Admin-only CRUD API for SchemaVIZ display metadata overrides.
+ * @summary Patch Model Display Metadata Override
+ */
+export const schemaVizModelMetadataPartialUpdate = async (id: string,
+    patchedModelDisplayMetadataRequest?: PatchedModelDisplayMetadataRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelMetadataPartialUpdateResponse> => {
+
+  return schemaVizFetch<schemaVizModelMetadataPartialUpdateResponse>(getSchemaVizModelMetadataPartialUpdateUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('PATCH', patchedModelDisplayMetadataRequest, options?.headers)
+  }
+);}
+
+
+
+export type schemaVizModelMetadataDestroyResponse204 = {
+  data: void
+  status: 204
+}
+
+export type schemaVizModelMetadataDestroyResponseSuccess = (schemaVizModelMetadataDestroyResponse204) & {
+  headers: Headers;
+};
+;
+
+export type schemaVizModelMetadataDestroyResponse = (schemaVizModelMetadataDestroyResponseSuccess)
+
+export const getSchemaVizModelMetadataDestroyUrl = (id: string,) => {
+
+
+
+
+  return `/schema-viz/model-metadata/${id}/`
+}
+
+/**
+ * Admin-only CRUD API for SchemaVIZ display metadata overrides.
+ * @summary Delete Model Display Metadata Override
+ */
+export const schemaVizModelMetadataDestroy = async (id: string, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelMetadataDestroyResponse> => {
+
+  return schemaVizFetch<schemaVizModelMetadataDestroyResponse>(getSchemaVizModelMetadataDestroyUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
 export type schemaVizModelRegistryListResponse200 = {
   data: QLabRegistryEntry[]
   status: 200
@@ -1562,18 +1713,10 @@ export const getSchemaVizModelRegistryCreateUrl = () => {
  */
 export const schemaVizModelRegistryCreate = async (qLabRegistryEntryRequest?: QLabRegistryEntryRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelRegistryCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizModelRegistryCreateResponse>(getSchemaVizModelRegistryCreateUrl(),
+  return schemaVizFetch<schemaVizModelRegistryCreateResponse>(getSchemaVizModelRegistryCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(qLabRegistryEntryRequest)
+    ...jsonRequestOptions('POST', qLabRegistryEntryRequest, options?.headers)
   }
 );}
 
@@ -1591,7 +1734,7 @@ export type schemaVizModelRegistryRetrieveResponseSuccess = (schemaVizModelRegis
 
 export type schemaVizModelRegistryRetrieveResponse = (schemaVizModelRegistryRetrieveResponseSuccess)
 
-export const getSchemaVizModelRegistryRetrieveUrl = (id: number,) => {
+export const getSchemaVizModelRegistryRetrieveUrl = (id: string,) => {
 
 
 
@@ -1603,7 +1746,7 @@ export const getSchemaVizModelRegistryRetrieveUrl = (id: number,) => {
  * Returns one QLab model registry entry for frontend administration.
  * @summary Get QLab Model Registry Entry
  */
-export const schemaVizModelRegistryRetrieve = async (id: number, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelRegistryRetrieveResponse> => {
+export const schemaVizModelRegistryRetrieve = async (id: string, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelRegistryRetrieveResponse> => {
 
   return schemaVizFetch<schemaVizModelRegistryRetrieveResponse>(getSchemaVizModelRegistryRetrieveUrl(id),
   {
@@ -1628,7 +1771,7 @@ export type schemaVizModelRegistryUpdateResponseSuccess = (schemaVizModelRegistr
 
 export type schemaVizModelRegistryUpdateResponse = (schemaVizModelRegistryUpdateResponseSuccess)
 
-export const getSchemaVizModelRegistryUpdateUrl = (id: number,) => {
+export const getSchemaVizModelRegistryUpdateUrl = (id: string,) => {
 
 
 
@@ -1640,21 +1783,13 @@ export const getSchemaVizModelRegistryUpdateUrl = (id: number,) => {
  * Replaces a QLab model registry entry.
  * @summary Replace QLab Model Registry Entry
  */
-export const schemaVizModelRegistryUpdate = async (id: number,
+export const schemaVizModelRegistryUpdate = async (id: string,
     qLabRegistryEntryRequest?: QLabRegistryEntryRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelRegistryUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizModelRegistryUpdateResponse>(getSchemaVizModelRegistryUpdateUrl(id),
+  return schemaVizFetch<schemaVizModelRegistryUpdateResponse>(getSchemaVizModelRegistryUpdateUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(qLabRegistryEntryRequest)
+    ...jsonRequestOptions('PUT', qLabRegistryEntryRequest, options?.headers)
   }
 );}
 
@@ -1672,7 +1807,7 @@ export type schemaVizModelRegistryPartialUpdateResponseSuccess = (schemaVizModel
 
 export type schemaVizModelRegistryPartialUpdateResponse = (schemaVizModelRegistryPartialUpdateResponseSuccess)
 
-export const getSchemaVizModelRegistryPartialUpdateUrl = (id: number,) => {
+export const getSchemaVizModelRegistryPartialUpdateUrl = (id: string,) => {
 
 
 
@@ -1684,21 +1819,13 @@ export const getSchemaVizModelRegistryPartialUpdateUrl = (id: number,) => {
  * Partially updates status, restrictions, or allowed groups for a QLab model registry entry.
  * @summary Patch QLab Model Registry Entry
  */
-export const schemaVizModelRegistryPartialUpdate = async (id: number,
+export const schemaVizModelRegistryPartialUpdate = async (id: string,
     patchedQLabRegistryEntryRequest?: PatchedQLabRegistryEntryRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelRegistryPartialUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizModelRegistryPartialUpdateResponse>(getSchemaVizModelRegistryPartialUpdateUrl(id),
+  return schemaVizFetch<schemaVizModelRegistryPartialUpdateResponse>(getSchemaVizModelRegistryPartialUpdateUrl(id),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(patchedQLabRegistryEntryRequest)
+    ...jsonRequestOptions('PATCH', patchedQLabRegistryEntryRequest, options?.headers)
   }
 );}
 
@@ -1716,7 +1843,7 @@ export type schemaVizModelRegistryDestroyResponseSuccess = (schemaVizModelRegist
 
 export type schemaVizModelRegistryDestroyResponse = (schemaVizModelRegistryDestroyResponseSuccess)
 
-export const getSchemaVizModelRegistryDestroyUrl = (id: number,) => {
+export const getSchemaVizModelRegistryDestroyUrl = (id: string,) => {
 
 
 
@@ -1728,7 +1855,7 @@ export const getSchemaVizModelRegistryDestroyUrl = (id: number,) => {
  * Deletes a QLab model registry entry.
  * @summary Delete QLab Model Registry Entry
  */
-export const schemaVizModelRegistryDestroy = async (id: number, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelRegistryDestroyResponse> => {
+export const schemaVizModelRegistryDestroy = async (id: string, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelRegistryDestroyResponse> => {
 
   return schemaVizFetch<schemaVizModelRegistryDestroyResponse>(getSchemaVizModelRegistryDestroyUrl(id),
   {
@@ -1885,18 +2012,10 @@ export const getSchemaVizModelTemplateDefaultsCreateUrl = () => {
  */
 export const schemaVizModelTemplateDefaultsCreate = async (modelTemplateDefaultRequest: ModelTemplateDefaultRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelTemplateDefaultsCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizModelTemplateDefaultsCreateResponse>(getSchemaVizModelTemplateDefaultsCreateUrl(),
+  return schemaVizFetch<schemaVizModelTemplateDefaultsCreateResponse>(getSchemaVizModelTemplateDefaultsCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(modelTemplateDefaultRequest)
+    ...jsonRequestOptions('POST', modelTemplateDefaultRequest, options?.headers)
   }
 );}
 
@@ -1966,18 +2085,10 @@ export const getSchemaVizModelTemplateDefaultsUpdateUrl = (id: string,) => {
 export const schemaVizModelTemplateDefaultsUpdate = async (id: string,
     modelTemplateDefaultRequest: ModelTemplateDefaultRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelTemplateDefaultsUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizModelTemplateDefaultsUpdateResponse>(getSchemaVizModelTemplateDefaultsUpdateUrl(id),
+  return schemaVizFetch<schemaVizModelTemplateDefaultsUpdateResponse>(getSchemaVizModelTemplateDefaultsUpdateUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(modelTemplateDefaultRequest)
+    ...jsonRequestOptions('PUT', modelTemplateDefaultRequest, options?.headers)
   }
 );}
 
@@ -2010,18 +2121,10 @@ export const getSchemaVizModelTemplateDefaultsPartialUpdateUrl = (id: string,) =
 export const schemaVizModelTemplateDefaultsPartialUpdate = async (id: string,
     patchedModelTemplateDefaultRequest?: PatchedModelTemplateDefaultRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizModelTemplateDefaultsPartialUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizModelTemplateDefaultsPartialUpdateResponse>(getSchemaVizModelTemplateDefaultsPartialUpdateUrl(id),
+  return schemaVizFetch<schemaVizModelTemplateDefaultsPartialUpdateResponse>(getSchemaVizModelTemplateDefaultsPartialUpdateUrl(id),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(patchedModelTemplateDefaultRequest)
+    ...jsonRequestOptions('PATCH', patchedModelTemplateDefaultRequest, options?.headers)
   }
 );}
 
@@ -2158,18 +2261,10 @@ export const getSchemaVizQueryMetadataCreateUrl = () => {
  */
 export const schemaVizQueryMetadataCreate = async (queryMetadataRequestRequest: QueryMetadataRequestRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizQueryMetadataCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizQueryMetadataCreateResponse>(getSchemaVizQueryMetadataCreateUrl(),
+  return schemaVizFetch<schemaVizQueryMetadataCreateResponse>(getSchemaVizQueryMetadataCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(queryMetadataRequestRequest)
+    ...jsonRequestOptions('POST', queryMetadataRequestRequest, options?.headers)
   }
 );}
 
@@ -2218,18 +2313,10 @@ export const getSchemaVizQueryNeighborhoodCreateUrl = () => {
  */
 export const schemaVizQueryNeighborhoodCreate = async (queryNeighborhoodRequestRequest: QueryNeighborhoodRequestRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizQueryNeighborhoodCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizQueryNeighborhoodCreateResponse>(getSchemaVizQueryNeighborhoodCreateUrl(),
+  return schemaVizFetch<schemaVizQueryNeighborhoodCreateResponse>(getSchemaVizQueryNeighborhoodCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(queryNeighborhoodRequestRequest)
+    ...jsonRequestOptions('POST', queryNeighborhoodRequestRequest, options?.headers)
   }
 );}
 
@@ -2278,18 +2365,10 @@ export const getSchemaVizQueryRecordCreateUrl = () => {
  */
 export const schemaVizQueryRecordCreate = async (queryRecordRequestRequest: QueryRecordRequestRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizQueryRecordCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizQueryRecordCreateResponse>(getSchemaVizQueryRecordCreateUrl(),
+  return schemaVizFetch<schemaVizQueryRecordCreateResponse>(getSchemaVizQueryRecordCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(queryRecordRequestRequest)
+    ...jsonRequestOptions('POST', queryRecordRequestRequest, options?.headers)
   }
 );}
 
@@ -2338,18 +2417,10 @@ export const getSchemaVizQueryRecordsCreateUrl = () => {
  */
 export const schemaVizQueryRecordsCreate = async (queryRecordsRequestRequest: QueryRecordsRequestRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizQueryRecordsCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizQueryRecordsCreateResponse>(getSchemaVizQueryRecordsCreateUrl(),
+  return schemaVizFetch<schemaVizQueryRecordsCreateResponse>(getSchemaVizQueryRecordsCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(queryRecordsRequestRequest)
+    ...jsonRequestOptions('POST', queryRecordsRequestRequest, options?.headers)
   }
 );}
 
@@ -2452,18 +2523,10 @@ export const getSchemaVizRouteProbeCreateUrl = (params: SchemaVizRouteProbeCreat
 export const schemaVizRouteProbeCreate = async (routeProbeRequestRequest: RouteProbeRequestRequest,
     params: SchemaVizRouteProbeCreateParams, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizRouteProbeCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizRouteProbeCreateResponse>(getSchemaVizRouteProbeCreateUrl(params),
+  return schemaVizFetch<schemaVizRouteProbeCreateResponse>(getSchemaVizRouteProbeCreateUrl(params),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(routeProbeRequestRequest)
+    ...jsonRequestOptions('POST', routeProbeRequestRequest, options?.headers)
   }
 );}
 
@@ -2531,7 +2594,8 @@ export const getSchemaVizSessionPartialUpdateUrl = () => {
  * @summary Update Session Preferences
  */
 export const schemaVizSessionPartialUpdate = async (patchedSessionStateUpdateRequest?: PatchedSessionStateUpdateRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizSessionPartialUpdateResponse> => {
-    const formUrlEncoded = new URLSearchParams();
+    const formUrlEncoded = patchedSessionStateUpdateRequest === undefined ? undefined : (() => {
+const formUrlEncoded = new URLSearchParams();
 if(patchedSessionStateUpdateRequest?.locale !== undefined) {
  formUrlEncoded.append(`locale`, patchedSessionStateUpdateRequest.locale);
  }
@@ -2550,20 +2614,22 @@ if(patchedSessionStateUpdateRequest?.aiBaseUrl !== undefined) {
 if(patchedSessionStateUpdateRequest?.aiModel !== undefined) {
  formUrlEncoded.append(`aiModel`, patchedSessionStateUpdateRequest.aiModel);
  }
+return formUrlEncoded;
+})();
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizSessionPartialUpdateResponse>(getSchemaVizSessionPartialUpdateUrl(),
-  {
+  const requestInit: { body?: unknown } & NonNullable<Parameters<typeof schemaVizFetch>[1]> = {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...getHeaders(options?.headers) },
-    body: formUrlEncoded
+    headers: getHeaders({ 'Content-Type': 'application/x-www-form-urlencoded' }, options?.headers)
+
+  };
+  if (formUrlEncoded === undefined) {
+    delete requestInit.body;
+  } else {
+    requestInit.body = formUrlEncoded;
   }
+  return schemaVizFetch<schemaVizSessionPartialUpdateResponse>(getSchemaVizSessionPartialUpdateUrl(),
+  requestInit
 );}
 
 
@@ -2668,18 +2734,10 @@ export const getSchemaVizTemplateCompatibilityCreateUrl = () => {
  */
 export const schemaVizTemplateCompatibilityCreate = async (styleTemplateCompatibilityRequestRequest?: StyleTemplateCompatibilityRequestRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizTemplateCompatibilityCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizTemplateCompatibilityCreateResponse>(getSchemaVizTemplateCompatibilityCreateUrl(),
+  return schemaVizFetch<schemaVizTemplateCompatibilityCreateResponse>(getSchemaVizTemplateCompatibilityCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(styleTemplateCompatibilityRequestRequest)
+    ...jsonRequestOptions('POST', styleTemplateCompatibilityRequestRequest, options?.headers)
   }
 );}
 
@@ -2748,18 +2806,10 @@ export const getSchemaVizTemplateFavoritesUpdateUrl = () => {
  */
 export const schemaVizTemplateFavoritesUpdate = async (templateFavoritesRequest?: TemplateFavoritesRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizTemplateFavoritesUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizTemplateFavoritesUpdateResponse>(getSchemaVizTemplateFavoritesUpdateUrl(),
+  return schemaVizFetch<schemaVizTemplateFavoritesUpdateResponse>(getSchemaVizTemplateFavoritesUpdateUrl(),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(templateFavoritesRequest)
+    ...jsonRequestOptions('PUT', templateFavoritesRequest, options?.headers)
   }
 );}
 
@@ -2803,18 +2853,10 @@ export const getSchemaVizTemplateUniquenessCreateUrl = () => {
  */
 export const schemaVizTemplateUniquenessCreate = async (templateUniquenessRequestRequest: TemplateUniquenessRequestRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizTemplateUniquenessCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizTemplateUniquenessCreateResponse>(getSchemaVizTemplateUniquenessCreateUrl(),
+  return schemaVizFetch<schemaVizTemplateUniquenessCreateResponse>(getSchemaVizTemplateUniquenessCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(templateUniquenessRequestRequest)
+    ...jsonRequestOptions('POST', templateUniquenessRequestRequest, options?.headers)
   }
 );}
 
@@ -2890,18 +2932,10 @@ export const getSchemaVizTemplatesCreateUrl = () => {
  */
 export const schemaVizTemplatesCreate = async (styleTemplateRequest: StyleTemplateRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizTemplatesCreateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizTemplatesCreateResponse>(getSchemaVizTemplatesCreateUrl(),
+  return schemaVizFetch<schemaVizTemplatesCreateResponse>(getSchemaVizTemplatesCreateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(styleTemplateRequest)
+    ...jsonRequestOptions('POST', styleTemplateRequest, options?.headers)
   }
 );}
 
@@ -2971,18 +3005,10 @@ export const getSchemaVizTemplatesUpdateUrl = (id: string,) => {
 export const schemaVizTemplatesUpdate = async (id: string,
     styleTemplateRequest: StyleTemplateRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizTemplatesUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizTemplatesUpdateResponse>(getSchemaVizTemplatesUpdateUrl(id),
+  return schemaVizFetch<schemaVizTemplatesUpdateResponse>(getSchemaVizTemplatesUpdateUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(styleTemplateRequest)
+    ...jsonRequestOptions('PUT', styleTemplateRequest, options?.headers)
   }
 );}
 
@@ -3015,18 +3041,10 @@ export const getSchemaVizTemplatesPartialUpdateUrl = (id: string,) => {
 export const schemaVizTemplatesPartialUpdate = async (id: string,
     patchedStyleTemplateRequest?: PatchedStyleTemplateRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizTemplatesPartialUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizTemplatesPartialUpdateResponse>(getSchemaVizTemplatesPartialUpdateUrl(id),
+  return schemaVizFetch<schemaVizTemplatesPartialUpdateResponse>(getSchemaVizTemplatesPartialUpdateUrl(id),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(patchedStyleTemplateRequest)
+    ...jsonRequestOptions('PATCH', patchedStyleTemplateRequest, options?.headers)
   }
 );}
 
@@ -3152,18 +3170,10 @@ export const getSchemaVizToursProgressUpdateUrl = (key: string,) => {
 export const schemaVizToursProgressUpdate = async (key: string,
     tourProgressUpsertRequest?: TourProgressUpsertRequest, options?: Parameters<typeof schemaVizFetch>[1]): Promise<schemaVizToursProgressUpdateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Array.isArray(h)) return Object.fromEntries(h);
-    return h;
-  };
-return schemaVizFetch<schemaVizToursProgressUpdateResponse>(getSchemaVizToursProgressUpdateUrl(key),
+  return schemaVizFetch<schemaVizToursProgressUpdateResponse>(getSchemaVizToursProgressUpdateUrl(key),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(tourProgressUpsertRequest)
+    ...jsonRequestOptions('PUT', tourProgressUpsertRequest, options?.headers)
   }
 );}
 

@@ -15,7 +15,12 @@ export const ModelInfoShort = zod.object({
   "verboseNamePlural": zod.string(),
   "abstract": zod.boolean(),
   "dbTable": zod.string(),
-  "managed": zod.boolean()
+  "managed": zod.boolean(),
+  "displayName": zod.string().optional(),
+  "pluralName": zod.string().optional(),
+  "description": zod.string().nullish(),
+  "category": zod.string().nullish(),
+  "tier": zod.string().nullish()
 })
 
 export type ModelInfoShort = zod.input<typeof ModelInfoShort>;

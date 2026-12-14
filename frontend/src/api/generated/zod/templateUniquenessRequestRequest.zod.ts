@@ -7,12 +7,13 @@
  */
 import * as zod from 'zod';
 
+export const templateUniquenessRequestRequestNameMin = 1;
 export const templateUniquenessRequestRequestNameMax = 200;
 
 export const templateUniquenessRequestRequestIsGlobalDefault = false;
 export const TemplateUniquenessRequestRequest = zod.object({
-  "templateKind": zod.enum(['style', 'generation']).describe('\* `style` - Style\n\* `generation` - Generation'),
-  "name": zod.string().min(1).max(templateUniquenessRequestRequestNameMax),
+  "templateKind": zod.enum(['style', 'generation']).describe('* `style` - Style\n* `generation` - Generation'),
+  "name": zod.string().min(templateUniquenessRequestRequestNameMin).max(templateUniquenessRequestRequestNameMax),
   "exportName": zod.string().nullish(),
   "templateId": zod.uuid().nullish(),
   "isGlobal": zod.boolean().default(templateUniquenessRequestRequestIsGlobalDefault)

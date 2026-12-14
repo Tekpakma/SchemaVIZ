@@ -7,12 +7,13 @@
  */
 import * as zod from 'zod';
 
+export const patchedSessionStateUpdateRequestHelpHintsDismissedMinOne = 1;
 
 
 export const PatchedSessionStateUpdateRequest = zod.object({
-  "locale": zod.enum(['en', 'de']).optional().describe('\* `en` - en\n\* `de` - de'),
+  "locale": zod.enum(['en', 'de']).optional().describe('* `en` - en\n* `de` - de'),
   "helpHintsEnabled": zod.boolean().optional(),
-  "helpHintsDismissed": zod.record(zod.string(), zod.string().min(1)).optional(),
+  "helpHintsDismissed": zod.record(zod.string(), zod.string().min(patchedSessionStateUpdateRequestHelpHintsDismissedMinOne)).optional(),
   "aiApiKey": zod.string().optional(),
   "aiBaseUrl": zod.string().optional(),
   "aiModel": zod.string().optional()

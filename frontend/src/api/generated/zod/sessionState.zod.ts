@@ -12,9 +12,9 @@ export const SessionState = zod.object({
   "canManageFeaturedTemplates": zod.boolean(),
   "canManageModelRegistry": zod.boolean()
 }),
-  "locale": zod.enum(['en', 'de']).describe('\* `en` - en\n\* `de` - de'),
-  "availableLocales": zod.array(zod.enum(['en', 'de']).describe('\* `en` - en\n\* `de` - de')),
-  "defaultLocale": zod.enum(['en', 'de']).describe('\* `en` - en\n\* `de` - de'),
+  "locale": zod.enum(['en', 'de']).describe('* `en` - en\n* `de` - de'),
+  "availableLocales": zod.array(zod.enum(['en', 'de']).describe('* `en` - en\n* `de` - de')),
+  "defaultLocale": zod.enum(['en', 'de']).describe('* `en` - en\n* `de` - de'),
   "helpHintsEnabled": zod.boolean(),
   "helpHintsDismissed": zod.record(zod.string(), zod.string()),
   "aiEnabled": zod.boolean(),

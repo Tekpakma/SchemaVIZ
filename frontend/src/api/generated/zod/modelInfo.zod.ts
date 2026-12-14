@@ -16,6 +16,11 @@ export const ModelInfo = zod.object({
   "abstract": zod.boolean(),
   "dbTable": zod.string(),
   "managed": zod.boolean(),
+  "displayName": zod.string().optional(),
+  "pluralName": zod.string().optional(),
+  "description": zod.string().nullish(),
+  "category": zod.string().nullish(),
+  "tier": zod.string().nullish(),
   "fields": zod.array(zod.object({
   "name": zod.string(),
   "type": zod.string(),
@@ -35,7 +40,9 @@ export const ModelInfo = zod.object({
   "helpText": zod.string().nullish(),
   "verboseName": zod.string().nullish(),
   "onDelete": zod.string().nullish(),
-  "reverse": zod.boolean().optional()
+  "reverse": zod.boolean().optional(),
+  "displayLabel": zod.string().nullish(),
+  "preferred": zod.boolean().optional()
 })),
   "methods": zod.array(zod.object({
   "name": zod.string(),

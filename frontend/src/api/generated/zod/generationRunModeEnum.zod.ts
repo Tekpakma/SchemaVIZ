@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const GenerationRunModeEnum = zod.enum(['structure', 'live', 'share']).describe('\* `structure` - Structure\n\* `live` - Live\n\* `share` - Share')
+export const GenerationRunModeEnum = zod.enum(['structure', 'live', 'share']).describe('* `structure` - Structure\n* `live` - Live\n* `share` - Share')
 
 export type GenerationRunModeEnum = zod.input<typeof GenerationRunModeEnum>;
 export type GenerationRunModeEnumOutput = zod.output<typeof GenerationRunModeEnum>;

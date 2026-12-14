@@ -20,7 +20,10 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { createRecipeLayer } from '../recipeDefaults'
 import { ModelExplorerDialog } from '../model-selection/ModelPickerDialog'
-import { getExplorerSourceModels } from '../model-selection/modelExplorer'
+import {
+  getExplorerSourceModels,
+  getModelDisplayLabel,
+} from '../model-selection/modelExplorer'
 import type { BuilderDocumentActions } from '../builderWorkbench'
 import { BUILDER_SCHEMA_QUERIES } from '../schemaModelQueries'
 import type { RecipeLayer, RecipeModel } from '../types'
@@ -57,7 +60,7 @@ function toRecipeModel(model: ModelInfoShort, layerId: string): RecipeModel {
     appVerboseName: model.appVerboseName,
     modelName: model.modelName,
     modelId: getSchemaModelId(model),
-    displayName: model.verboseName || model.modelName,
+    displayName: getModelDisplayLabel(model),
     layerId,
   }
 }

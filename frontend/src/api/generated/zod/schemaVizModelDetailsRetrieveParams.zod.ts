@@ -7,14 +7,16 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizModelDetailsRetrieveParamsAppLabelMin = 1;
 export const schemaVizModelDetailsRetrieveParamsAppLabelMax = 100;
 
+export const schemaVizModelDetailsRetrieveParamsModelNameMin = 1;
 export const schemaVizModelDetailsRetrieveParamsModelNameMax = 100;
 
 
 export const SchemaVizModelDetailsRetrieveParams = zod.object({
-  "appLabel": zod.string().min(1).max(schemaVizModelDetailsRetrieveParamsAppLabelMax),
-  "modelName": zod.string().min(1).max(schemaVizModelDetailsRetrieveParamsModelNameMax)
+  "appLabel": zod.string().min(schemaVizModelDetailsRetrieveParamsAppLabelMin).max(schemaVizModelDetailsRetrieveParamsAppLabelMax),
+  "modelName": zod.string().min(schemaVizModelDetailsRetrieveParamsModelNameMin).max(schemaVizModelDetailsRetrieveParamsModelNameMax)
 })
 
 export type SchemaVizModelDetailsRetrieveParams = zod.input<typeof SchemaVizModelDetailsRetrieveParams>;

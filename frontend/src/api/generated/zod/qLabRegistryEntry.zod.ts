@@ -13,7 +13,7 @@ export const QLabRegistryEntry = zod.object({
   "modelLabel": zod.string(),
   "appLabel": zod.string(),
   "modelName": zod.string(),
-  "status": zod.enum(['enabled', 'disabled', 'submitted']).optional().describe('\* `enabled` - Enabled\n\* `disabled` - Disabled\n\* `submitted` - Submitted'),
+  "status": zod.enum(['enabled', 'disabled', 'submitted']).optional().describe('* `enabled` - Enabled\n* `disabled` - Disabled\n* `submitted` - Submitted'),
   "isRestricted": zod.boolean().optional(),
   "allowedGroups": zod.array(zod.object({
   "id": zod.int(),

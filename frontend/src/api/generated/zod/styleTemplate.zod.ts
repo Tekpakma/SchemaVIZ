@@ -20,7 +20,7 @@ export const StyleTemplate = zod.object({
   "visualStyles": zod.unknown().optional().describe('CSS properties: colors, borders, backgrounds, etc.'),
   "dimensions": zod.unknown().optional().describe('Default width and height of the node'),
   "typeSpecificData": zod.unknown().optional().describe('Node-type specific data such as shape and shape colors.'),
-  "textContent": zod.unknown().nullish().describe('Lexical editor state, may reference model fields via {{field_name}}'),
+  "textContent": zod.unknown().optional().describe('Lexical editor state, may reference model fields via {{field_name}}'),
   "requiredFields": zod.unknown().optional().describe('List of model field names this template needs, e.g. [\'hostname\', \'ip_address\']'),
   "targetModel": zod.string().nullish(),
   "targetModelStatus": zod.string(),

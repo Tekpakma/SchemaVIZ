@@ -13,7 +13,7 @@ export const tourProgressUpsertRequestHighestStepMin = 0;
 
 
 export const TourProgressUpsertRequest = zod.object({
-  "status": zod.enum(['not_started', 'in_progress', 'completed']).optional().describe('\* `not_started` - Not Started\n\* `in_progress` - In Progress\n\* `completed` - Completed'),
+  "status": zod.enum(['not_started', 'in_progress', 'completed']).optional().describe('* `not_started` - Not Started\n* `in_progress` - In Progress\n* `completed` - Completed'),
   "currentStep": zod.int().min(tourProgressUpsertRequestCurrentStepMin).optional(),
   "highestStep": zod.int().min(tourProgressUpsertRequestHighestStepMin).optional(),
   "metadata": zod.record(zod.string(), zod.unknown()).optional()

@@ -62,7 +62,7 @@ export const GroupTemplate = zod.object({
   "paddingBottom": zod.int().min(groupTemplatePaddingBottomMin).max(groupTemplatePaddingBottomMax).optional().describe('Bottom padding in px.'),
   "labelFontSize": zod.int().min(groupTemplateLabelFontSizeMin).max(groupTemplateLabelFontSizeMax).optional().describe('Font size of the group label in px.'),
   "labelColor": zod.string().max(groupTemplateLabelColorMax).optional().describe('Text color of the group label.'),
-  "textContent": zod.unknown().nullish().describe('Optional Lexical editor state for the group label text.'),
+  "textContent": zod.unknown().optional().describe('Optional Lexical editor state for the group label text.'),
   "childColumns": zod.int().min(groupTemplateChildColumnsMin).max(groupTemplateChildColumnsMax).optional().describe('Number of columns for the child grid layout.'),
   "childGapX": zod.int().min(groupTemplateChildGapXMin).max(groupTemplateChildGapXMax).optional().describe('Horizontal gap between children in px.'),
   "childGapY": zod.int().min(groupTemplateChildGapYMin).max(groupTemplateChildGapYMax).optional().describe('Vertical gap between children in px.'),

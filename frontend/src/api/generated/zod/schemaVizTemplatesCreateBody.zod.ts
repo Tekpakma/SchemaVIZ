@@ -7,8 +7,10 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizTemplatesCreateBodyNameMin = 1;
 export const schemaVizTemplatesCreateBodyNameMax = 200;
 
+export const schemaVizTemplatesCreateBodyTargetModelMin = 1;
 
 export const schemaVizTemplatesCreateBodyFeatureRankMin = 0;
 export const schemaVizTemplatesCreateBodyFeatureRankMax = 9223372036854776000;
@@ -16,14 +18,14 @@ export const schemaVizTemplatesCreateBodyFeatureRankMax = 9223372036854776000;
 
 export const SchemaVizTemplatesCreateBody = zod.object({
   "id": zod.uuid().optional(),
-  "name": zod.string().min(1).max(schemaVizTemplatesCreateBodyNameMax),
+  "name": zod.string().min(schemaVizTemplatesCreateBodyNameMin).max(schemaVizTemplatesCreateBodyNameMax),
   "description": zod.string().optional(),
   "visualStyles": zod.unknown().optional().describe('CSS properties: colors, borders, backgrounds, etc.'),
   "dimensions": zod.unknown().optional().describe('Default width and height of the node'),
   "typeSpecificData": zod.unknown().optional().describe('Node-type specific data such as shape and shape colors.'),
-  "textContent": zod.unknown().nullish().describe('Lexical editor state, may reference model fields via {{field_name}}'),
+  "textContent": zod.unknown().optional().describe('Lexical editor state, may reference model fields via {{field_name}}'),
   "requiredFields": zod.unknown().optional().describe('List of model field names this template needs, e.g. [\'hostname\', \'ip_address\']'),
-  "targetModel": zod.string().min(1).nullish(),
+  "targetModel": zod.string().min(schemaVizTemplatesCreateBodyTargetModelMin).nullish(),
   "isModelExclusive": zod.boolean().optional().describe('When enabled, this template can only be applied to the selected target model.'),
   "isGlobal": zod.boolean().optional().describe('Global templates are available to all users'),
   "isFeatured": zod.boolean().optional().describe('Featured templates are highlighted as recommended company defaults.'),

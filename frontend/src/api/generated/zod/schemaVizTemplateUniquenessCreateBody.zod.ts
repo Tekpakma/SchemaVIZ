@@ -7,12 +7,13 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizTemplateUniquenessCreateBodyNameMin = 1;
 export const schemaVizTemplateUniquenessCreateBodyNameMax = 200;
 
 export const schemaVizTemplateUniquenessCreateBodyIsGlobalDefault = false;
 export const SchemaVizTemplateUniquenessCreateBody = zod.object({
-  "templateKind": zod.enum(['style', 'generation']).describe('\* `style` - Style\n\* `generation` - Generation'),
-  "name": zod.string().min(1).max(schemaVizTemplateUniquenessCreateBodyNameMax),
+  "templateKind": zod.enum(['style', 'generation']).describe('* `style` - Style\n* `generation` - Generation'),
+  "name": zod.string().min(schemaVizTemplateUniquenessCreateBodyNameMin).max(schemaVizTemplateUniquenessCreateBodyNameMax),
   "exportName": zod.string().nullish(),
   "templateId": zod.uuid().nullish(),
   "isGlobal": zod.boolean().default(schemaVizTemplateUniquenessCreateBodyIsGlobalDefault)

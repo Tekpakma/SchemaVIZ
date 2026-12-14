@@ -7,15 +7,17 @@
  */
 import * as zod from 'zod';
 
+export const routeProbeRequestRequestSampleRecordIdMin = 1;
 
 export const routeProbeRequestRequestSampleSizeDefault = 5;
+export const routeProbeRequestRequestSampleSizeMin = 1;
 export const routeProbeRequestRequestSampleSizeMax = 20;
 
 
 export const RouteProbeRequestRequest = zod.object({
   "route": zod.array(zod.record(zod.string(), zod.unknown())).describe('Route steps from find_path: [{fromModel, toModel, viaField, isForward}]'),
-  "sampleRecordId": zod.string().min(1).optional().describe('Optional start record ID'),
-  "sampleSize": zod.int().min(1).max(routeProbeRequestRequestSampleSizeMax).default(routeProbeRequestRequestSampleSizeDefault)
+  "sampleRecordId": zod.string().min(routeProbeRequestRequestSampleRecordIdMin).optional().describe('Optional start record ID'),
+  "sampleSize": zod.int().min(routeProbeRequestRequestSampleSizeMin).max(routeProbeRequestRequestSampleSizeMax).default(routeProbeRequestRequestSampleSizeDefault)
 })
 
 export type RouteProbeRequestRequest = zod.input<typeof RouteProbeRequestRequest>;

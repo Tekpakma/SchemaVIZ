@@ -26,7 +26,7 @@ export const StyleTemplateCompatibilityResponse = zod.object({
   "verboseName": zod.string(),
   "verboseNamePlural": zod.string()
 }),zod.null()]).optional(),
-  "forcedModelStatus": zod.enum(['unused', 'missing', 'ok', 'incompatible', 'inaccessible', 'stale']).describe('\* `unused` - Unused\n\* `missing` - Missing\n\* `ok` - OK\n\* `incompatible` - Incompatible\n\* `inaccessible` - Inaccessible\n\* `stale` - Stale')
+  "forcedModelStatus": zod.enum(['unused', 'missing', 'ok', 'incompatible', 'inaccessible', 'stale']).describe('* `unused` - Unused\n* `missing` - Missing\n* `ok` - OK\n* `incompatible` - Incompatible\n* `inaccessible` - Inaccessible\n* `stale` - Stale')
 })
 
 export type StyleTemplateCompatibilityResponse = zod.input<typeof StyleTemplateCompatibilityResponse>;

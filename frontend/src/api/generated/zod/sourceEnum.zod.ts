@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const SourceEnum = zod.enum(['own', 'featured']).describe('\* `own` - Own\n\* `featured` - Featured')
+export const SourceEnum = zod.enum(['own', 'featured']).describe('* `own` - Own\n* `featured` - Featured')
 
 export type SourceEnum = zod.input<typeof SourceEnum>;
 export type SourceEnumOutput = zod.output<typeof SourceEnum>;

@@ -7,25 +7,30 @@
  */
 import * as zod from 'zod';
 
+export const queryRecordsRequestRequestAppLabelMin = 1;
 export const queryRecordsRequestRequestAppLabelMax = 100;
 
+export const queryRecordsRequestRequestModelNameMin = 1;
 export const queryRecordsRequestRequestModelNameMax = 100;
 
 export const queryRecordsRequestRequestSearchMax = 200;
 
+export const queryRecordsRequestRequestSelectFieldsItemMin = 1;
 
 export const queryRecordsRequestRequestPageDefault = 1;
+export const queryRecordsRequestRequestPageMin = 1;
 
+export const queryRecordsRequestRequestPageSizeMin = 1;
 
 
 export const QueryRecordsRequestRequest = zod.object({
-  "appLabel": zod.string().min(1).max(queryRecordsRequestRequestAppLabelMax),
-  "modelName": zod.string().min(1).max(queryRecordsRequestRequestModelNameMax),
+  "appLabel": zod.string().min(queryRecordsRequestRequestAppLabelMin).max(queryRecordsRequestRequestAppLabelMax),
+  "modelName": zod.string().min(queryRecordsRequestRequestModelNameMin).max(queryRecordsRequestRequestModelNameMax),
   "search": zod.string().max(queryRecordsRequestRequestSearchMax).optional(),
-  "selectFields": zod.array(zod.string().min(1)).optional(),
+  "selectFields": zod.array(zod.string().min(queryRecordsRequestRequestSelectFieldsItemMin)).optional(),
   "filterFields": zod.unknown().optional(),
-  "page": zod.int().min(1).default(queryRecordsRequestRequestPageDefault),
-  "pageSize": zod.int().min(1).optional()
+  "page": zod.int().min(queryRecordsRequestRequestPageMin).default(queryRecordsRequestRequestPageDefault),
+  "pageSize": zod.int().min(queryRecordsRequestRequestPageSizeMin).optional()
 })
 
 export type QueryRecordsRequestRequest = zod.input<typeof QueryRecordsRequestRequest>;

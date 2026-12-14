@@ -9,6 +9,8 @@ export type ExplorerRelationDirection = 'forward' | 'reverse'
 export interface ExplorerRelation {
   direction: ExplorerRelationDirection
   name: string
+  displayLabel?: string | null
+  preferred: boolean
   type: string
 }
 
@@ -16,12 +18,27 @@ export interface RelatedExplorerModel {
   model: ModelInfoShort
   modelId: string
   relations: ExplorerRelation[]
+  hasPreferred: boolean
 }
 
 export function getSchemaModelId(
   model: Pick<ModelInfoShort, 'appLabel' | 'modelName'>,
 ) {
   return toModelId(model.appLabel, model.modelName)
+}
+
+/** SchemaVIZ display label (never mutating Django's `_meta.verbose_name`). */
+export function getModelDisplayLabel(
+  model: Pick<ModelInfoShort, 'displayName' | 'verboseName' | 'modelName'>,
+): string {
+  return model.displayName?.trim() || model.verboseName || model.modelName
+}
+
+/** Domain category when configured, otherwise falls back to the Django app label. */
+export function getModelCategoryLabel(
+  model: Pick<ModelInfoShort, 'category' | 'appVerboseName' | 'appLabel'>,
+): string {
+  return model.category?.trim() || model.appVerboseName || model.appLabel
 }
 
 export function indexExplorerModels(models: ModelInfoShort[]) {
@@ -43,20 +60,60 @@ export function groupRelatedExplorerModels(
       model,
       modelId,
       relations: [],
+      hasPreferred: false,
     }
+    const preferred = Boolean(relation.preferred)
+    if (preferred) entry.hasPreferred = true
     entry.relations.push({
       direction: relation.reverse ? 'reverse' : 'forward',
       name: relation.name,
+      displayLabel: relation.displayLabel ?? null,
+      preferred,
       type: relation.type,
     })
     grouped.set(modelId, entry)
   }
 
+  for (const entry of grouped.values()) {
+    entry.relations.sort(
+      (a, b) => Number(b.preferred) - Number(a.preferred) || a.name.localeCompare(b.name),
+    )
+  }
+
   return R.sortBy(
     [...grouped.values()],
-    (entry) => entry.model.appVerboseName || entry.model.appLabel,
-    (entry) => entry.model.verboseName || entry.model.modelName,
+    (entry) => (entry.hasPreferred ? 0 : 1),
+    (entry) => getModelCategoryLabel(entry.model),
+    (entry) => getModelDisplayLabel(entry.model),
   )
+}
+
+/**
+ * Splits related models into two intuitive architectural buckets:
+ * - `contains`: reverse relations or M2Ms (1 → N: "what lives inside / hangs off this")
+ * - `references`: forward FK / O2O relations (N → 1: "what this points to / uses")
+ */
+export function splitRelatedExplorerModels(
+  related: RelatedExplorerModel[],
+): {
+  contains: RelatedExplorerModel[]
+  references: RelatedExplorerModel[]
+} {
+  const contains: RelatedExplorerModel[] = []
+  const references: RelatedExplorerModel[] = []
+
+  for (const item of related) {
+    const isCollection = item.relations.some(
+      (rel) => rel.direction === 'reverse' || rel.type === 'ManyToManyField',
+    )
+    if (isCollection) {
+      contains.push(item)
+    } else {
+      references.push(item)
+    }
+  }
+
+  return { contains, references }
 }
 
 /**

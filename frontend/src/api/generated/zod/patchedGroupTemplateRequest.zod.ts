@@ -7,12 +7,16 @@
  */
 import * as zod from 'zod';
 
+export const patchedGroupTemplateRequestNameMin = 1;
 export const patchedGroupTemplateRequestNameMax = 200;
 
+export const patchedGroupTemplateRequestBackgroundColorMin = 1;
 export const patchedGroupTemplateRequestBackgroundColorMax = 50;
 
+export const patchedGroupTemplateRequestBorderColorMin = 1;
 export const patchedGroupTemplateRequestBorderColorMax = 50;
 
+export const patchedGroupTemplateRequestBorderStyleMin = 1;
 export const patchedGroupTemplateRequestBorderStyleMax = 20;
 
 export const patchedGroupTemplateRequestBorderRadiusMin = 0;
@@ -30,6 +34,7 @@ export const patchedGroupTemplateRequestPaddingBottomMax = 9223372036854776000;
 export const patchedGroupTemplateRequestLabelFontSizeMin = 0;
 export const patchedGroupTemplateRequestLabelFontSizeMax = 9223372036854776000;
 
+export const patchedGroupTemplateRequestLabelColorMin = 1;
 export const patchedGroupTemplateRequestLabelColorMax = 50;
 
 export const patchedGroupTemplateRequestChildColumnsMin = 0;
@@ -41,6 +46,7 @@ export const patchedGroupTemplateRequestChildGapXMax = 9223372036854776000;
 export const patchedGroupTemplateRequestChildGapYMin = 0;
 export const patchedGroupTemplateRequestChildGapYMax = 9223372036854776000;
 
+export const patchedGroupTemplateRequestChildDirectionMin = 1;
 export const patchedGroupTemplateRequestChildDirectionMax = 20;
 
 export const patchedGroupTemplateRequestFeatureRankMin = 0;
@@ -49,24 +55,24 @@ export const patchedGroupTemplateRequestFeatureRankMax = 9223372036854776000;
 
 export const PatchedGroupTemplateRequest = zod.object({
   "id": zod.uuid().optional(),
-  "name": zod.string().min(1).max(patchedGroupTemplateRequestNameMax).optional(),
+  "name": zod.string().min(patchedGroupTemplateRequestNameMin).max(patchedGroupTemplateRequestNameMax).optional(),
   "description": zod.string().optional(),
-  "backgroundColor": zod.string().min(1).max(patchedGroupTemplateRequestBackgroundColorMax).optional().describe('Background color of the group container.'),
+  "backgroundColor": zod.string().min(patchedGroupTemplateRequestBackgroundColorMin).max(patchedGroupTemplateRequestBackgroundColorMax).optional().describe('Background color of the group container.'),
   "backgroundOpacity": zod.number().optional().describe('Opacity multiplier for the background (0.0 - 1.0).'),
-  "borderColor": zod.string().min(1).max(patchedGroupTemplateRequestBorderColorMax).optional().describe('Border color of the group.'),
+  "borderColor": zod.string().min(patchedGroupTemplateRequestBorderColorMin).max(patchedGroupTemplateRequestBorderColorMax).optional().describe('Border color of the group.'),
   "borderWidth": zod.number().optional().describe('Border width in px.'),
-  "borderStyle": zod.string().min(1).max(patchedGroupTemplateRequestBorderStyleMax).optional().describe('CSS border-style: solid, dashed, dotted, etc.'),
+  "borderStyle": zod.string().min(patchedGroupTemplateRequestBorderStyleMin).max(patchedGroupTemplateRequestBorderStyleMax).optional().describe('CSS border-style: solid, dashed, dotted, etc.'),
   "borderRadius": zod.int().min(patchedGroupTemplateRequestBorderRadiusMin).max(patchedGroupTemplateRequestBorderRadiusMax).optional().describe('Border radius in px.'),
   "paddingTop": zod.int().min(patchedGroupTemplateRequestPaddingTopMin).max(patchedGroupTemplateRequestPaddingTopMax).optional().describe('Top padding in px (includes label area).'),
   "paddingX": zod.int().min(patchedGroupTemplateRequestPaddingXMin).max(patchedGroupTemplateRequestPaddingXMax).optional().describe('Horizontal padding (left and right) in px.'),
   "paddingBottom": zod.int().min(patchedGroupTemplateRequestPaddingBottomMin).max(patchedGroupTemplateRequestPaddingBottomMax).optional().describe('Bottom padding in px.'),
   "labelFontSize": zod.int().min(patchedGroupTemplateRequestLabelFontSizeMin).max(patchedGroupTemplateRequestLabelFontSizeMax).optional().describe('Font size of the group label in px.'),
-  "labelColor": zod.string().min(1).max(patchedGroupTemplateRequestLabelColorMax).optional().describe('Text color of the group label.'),
-  "textContent": zod.unknown().nullish().describe('Optional Lexical editor state for the group label text.'),
+  "labelColor": zod.string().min(patchedGroupTemplateRequestLabelColorMin).max(patchedGroupTemplateRequestLabelColorMax).optional().describe('Text color of the group label.'),
+  "textContent": zod.unknown().optional().describe('Optional Lexical editor state for the group label text.'),
   "childColumns": zod.int().min(patchedGroupTemplateRequestChildColumnsMin).max(patchedGroupTemplateRequestChildColumnsMax).optional().describe('Number of columns for the child grid layout.'),
   "childGapX": zod.int().min(patchedGroupTemplateRequestChildGapXMin).max(patchedGroupTemplateRequestChildGapXMax).optional().describe('Horizontal gap between children in px.'),
   "childGapY": zod.int().min(patchedGroupTemplateRequestChildGapYMin).max(patchedGroupTemplateRequestChildGapYMax).optional().describe('Vertical gap between children in px.'),
-  "childDirection": zod.string().min(1).max(patchedGroupTemplateRequestChildDirectionMax).optional().describe('Layout direction for children: grid, horizontal, or vertical.'),
+  "childDirection": zod.string().min(patchedGroupTemplateRequestChildDirectionMin).max(patchedGroupTemplateRequestChildDirectionMax).optional().describe('Layout direction for children: grid, horizontal, or vertical.'),
   "isGlobal": zod.boolean().optional().describe('Global templates are available to all users.'),
   "isFeatured": zod.boolean().optional().describe('Featured templates are highlighted as recommended company defaults.'),
   "featureRank": zod.int().min(patchedGroupTemplateRequestFeatureRankMin).max(patchedGroupTemplateRequestFeatureRankMax).nullish().describe('Optional ordering for featured templates. Lower ranks appear first.')

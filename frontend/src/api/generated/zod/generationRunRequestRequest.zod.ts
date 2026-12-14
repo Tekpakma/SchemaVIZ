@@ -7,41 +7,48 @@
  */
 import * as zod from 'zod';
 
+export const generationRunRequestRequestRecordIdMin = 1;
 
+export const generationRunRequestRequestSourceInlineDefinitionRootStepIdMin = 1;
 
+export const generationRunRequestRequestSourceInlineDefinitionStepsByIdIdMin = 1;
 
+export const generationRunRequestRequestSourceInlineDefinitionStepsByIdChildIdsItemMin = 1;
 
 export const generationRunRequestRequestSourceInlineDefinitionStepsByIdVisibilityDefault = `visible`;
 export const generationRunRequestRequestSourceInlineDefinitionStepsByIdGroupModeDefault = `none`;
+export const generationRunRequestRequestSourceRootModelMin = 1;
+
+export const generationRunRequestRequestSourceLayoutSettingsSwatchesItemMin = 1;
 
 
 export const GenerationRunRequestRequest = zod.object({
-  "mode": zod.enum(['structure', 'live', 'share']).describe('\* `structure` - Structure\n\* `live` - Live\n\* `share` - Share'),
-  "recordId": zod.string().min(1).nullish(),
+  "mode": zod.enum(['structure', 'live', 'share']).describe('* `structure` - Structure\n* `live` - Live\n* `share` - Share'),
+  "recordId": zod.string().min(generationRunRequestRequestRecordIdMin).nullish(),
   "source": zod.object({
   "templateId": zod.uuid().optional(),
-  "version": zod.enum(['draft', 'published']).optional().describe('\* `draft` - Draft\n\* `published` - Published'),
+  "version": zod.enum(['draft', 'published']).optional().describe('* `draft` - Draft\n* `published` - Published'),
   "inlineDefinition": zod.object({
-  "rootStepId": zod.string().min(1),
+  "rootStepId": zod.string().min(generationRunRequestRequestSourceInlineDefinitionRootStepIdMin),
   "stepsById": zod.record(zod.string(), zod.object({
-  "id": zod.string().min(1).optional(),
+  "id": zod.string().min(generationRunRequestRequestSourceInlineDefinitionStepsByIdIdMin).optional(),
   "parentId": zod.string().nullish(),
-  "childIds": zod.array(zod.string().min(1)).optional(),
+  "childIds": zod.array(zod.string().min(generationRunRequestRequestSourceInlineDefinitionStepsByIdChildIdsItemMin)).optional(),
   "relationship": zod.string().nullish(),
   "resolvedModelId": zod.string().optional(),
-  "visibility": zod.enum(['visible', 'hidden']).describe('\* `visible` - visible\n\* `hidden` - hidden').default(generationRunRequestRequestSourceInlineDefinitionStepsByIdVisibilityDefault),
-  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('\* `none` - none\n\* `group` - group\n\* `breakout` - breakout\n\* `reference` - reference').default(generationRunRequestRequestSourceInlineDefinitionStepsByIdGroupModeDefault),
+  "visibility": zod.enum(['visible', 'hidden']).describe('* `visible` - visible\n* `hidden` - hidden').default(generationRunRequestRequestSourceInlineDefinitionStepsByIdVisibilityDefault),
+  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('* `none` - none\n* `group` - group\n* `breakout` - breakout\n* `reference` - reference').default(generationRunRequestRequestSourceInlineDefinitionStepsByIdGroupModeDefault),
   "styleTemplateId": zod.string().nullish(),
   "groupTemplateId": zod.string().nullish(),
   "label": zod.string().nullish(),
-  "filter": zod.unknown().nullish()
+  "filter": zod.unknown().optional()
 }))
 }).optional(),
-  "rootModel": zod.string().min(1).optional(),
+  "rootModel": zod.string().min(generationRunRequestRequestSourceRootModelMin).optional(),
   "layoutSettings": zod.object({
-  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('\* `Layered` - Layered\n\* `Tree` - Tree\n\* `Force` - Force\n\* `Radial` - Radial'),
-  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('\* `LR` - LR\n\* `RL` - RL\n\* `TB` - TB\n\* `BT` - BT'),
-  "swatches": zod.array(zod.string().min(1)).optional(),
+  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('* `Layered` - Layered\n* `Tree` - Tree\n* `Force` - Force\n* `Radial` - Radial'),
+  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('* `LR` - LR\n* `RL` - RL\n* `TB` - TB\n* `BT` - BT'),
+  "swatches": zod.array(zod.string().min(generationRunRequestRequestSourceLayoutSettingsSwatchesItemMin)).optional(),
   "styleDrafts": zod.record(zod.string(), zod.unknown()).optional().describe('Per-step in-flight style drafts keyed by step id. Each value holds the unsaved RecipeStyleDraft (textContent, visualStyles, dimensions, …) used to render live previews before the user saves them as StyleTemplate rows.')
 }).optional()
 })

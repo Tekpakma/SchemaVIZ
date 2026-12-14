@@ -7,22 +7,24 @@
  */
 import * as zod from 'zod';
 
+export const generationDefinitionStepSchemaRequestIdMin = 1;
 
+export const generationDefinitionStepSchemaRequestChildIdsItemMin = 1;
 
 export const generationDefinitionStepSchemaRequestVisibilityDefault = `visible`;
 export const generationDefinitionStepSchemaRequestGroupModeDefault = `none`;
 export const GenerationDefinitionStepSchemaRequest = zod.object({
-  "id": zod.string().min(1).optional(),
+  "id": zod.string().min(generationDefinitionStepSchemaRequestIdMin).optional(),
   "parentId": zod.string().nullish(),
-  "childIds": zod.array(zod.string().min(1)).optional(),
+  "childIds": zod.array(zod.string().min(generationDefinitionStepSchemaRequestChildIdsItemMin)).optional(),
   "relationship": zod.string().nullish(),
   "resolvedModelId": zod.string().optional(),
-  "visibility": zod.enum(['visible', 'hidden']).describe('\* `visible` - visible\n\* `hidden` - hidden').default(generationDefinitionStepSchemaRequestVisibilityDefault),
-  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('\* `none` - none\n\* `group` - group\n\* `breakout` - breakout\n\* `reference` - reference').default(generationDefinitionStepSchemaRequestGroupModeDefault),
+  "visibility": zod.enum(['visible', 'hidden']).describe('* `visible` - visible\n* `hidden` - hidden').default(generationDefinitionStepSchemaRequestVisibilityDefault),
+  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('* `none` - none\n* `group` - group\n* `breakout` - breakout\n* `reference` - reference').default(generationDefinitionStepSchemaRequestGroupModeDefault),
   "styleTemplateId": zod.string().nullish(),
   "groupTemplateId": zod.string().nullish(),
   "label": zod.string().nullish(),
-  "filter": zod.unknown().nullish()
+  "filter": zod.unknown().optional()
 })
 
 export type GenerationDefinitionStepSchemaRequest = zod.input<typeof GenerationDefinitionStepSchemaRequest>;

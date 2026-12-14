@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const LayoutDirectionEnum = zod.enum(['LR', 'RL', 'TB', 'BT']).describe('\* `LR` - LR\n\* `RL` - RL\n\* `TB` - TB\n\* `BT` - BT')
+export const LayoutDirectionEnum = zod.enum(['LR', 'RL', 'TB', 'BT']).describe('* `LR` - LR\n* `RL` - RL\n* `TB` - TB\n* `BT` - BT')
 
 export type LayoutDirectionEnum = zod.input<typeof LayoutDirectionEnum>;
 export type LayoutDirectionEnumOutput = zod.output<typeof LayoutDirectionEnum>;

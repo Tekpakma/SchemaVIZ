@@ -7,16 +7,19 @@
  */
 import * as zod from 'zod';
 
+export const queryNeighborhoodRequestRequestAppLabelMin = 1;
 export const queryNeighborhoodRequestRequestAppLabelMax = 100;
 
+export const queryNeighborhoodRequestRequestModelNameMin = 1;
 export const queryNeighborhoodRequestRequestModelNameMax = 100;
 
+export const queryNeighborhoodRequestRequestNodePksItemMin = 1;
 
 
 export const QueryNeighborhoodRequestRequest = zod.object({
-  "appLabel": zod.string().min(1).max(queryNeighborhoodRequestRequestAppLabelMax),
-  "modelName": zod.string().min(1).max(queryNeighborhoodRequestRequestModelNameMax),
-  "nodePks": zod.array(zod.string().min(1))
+  "appLabel": zod.string().min(queryNeighborhoodRequestRequestAppLabelMin).max(queryNeighborhoodRequestRequestAppLabelMax),
+  "modelName": zod.string().min(queryNeighborhoodRequestRequestModelNameMin).max(queryNeighborhoodRequestRequestModelNameMax),
+  "nodePks": zod.array(zod.string().min(queryNeighborhoodRequestRequestNodePksItemMin))
 })
 
 export type QueryNeighborhoodRequestRequest = zod.input<typeof QueryNeighborhoodRequestRequest>;

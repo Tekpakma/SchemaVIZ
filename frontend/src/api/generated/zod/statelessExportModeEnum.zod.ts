@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const StatelessExportModeEnum = zod.enum(['fit', 'current']).describe('\* `fit` - Fit\n\* `current` - Current')
+export const StatelessExportModeEnum = zod.enum(['fit', 'current']).describe('* `fit` - Fit\n* `current` - Current')
 
 export type StatelessExportModeEnum = zod.input<typeof StatelessExportModeEnum>;
 export type StatelessExportModeEnumOutput = zod.output<typeof StatelessExportModeEnum>;

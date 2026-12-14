@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const ExportFormatEnum = zod.enum(['svg', 'drawio']).describe('\* `svg` - SVG\n\* `drawio` - Draw.io')
+export const ExportFormatEnum = zod.enum(['svg', 'drawio']).describe('* `svg` - SVG\n* `drawio` - Draw.io')
 
 export type ExportFormatEnum = zod.input<typeof ExportFormatEnum>;
 export type ExportFormatEnumOutput = zod.output<typeof ExportFormatEnum>;

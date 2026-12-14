@@ -7,11 +7,12 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizModelRegistryUpdateBodyModelRefMin = 1;
 
 
 export const SchemaVizModelRegistryUpdateBody = zod.object({
-  "modelRef": zod.string().min(1).optional(),
-  "status": zod.enum(['enabled', 'disabled', 'submitted']).optional().describe('\* `enabled` - Enabled\n\* `disabled` - Disabled\n\* `submitted` - Submitted'),
+  "modelRef": zod.string().min(schemaVizModelRegistryUpdateBodyModelRefMin).optional(),
+  "status": zod.enum(['enabled', 'disabled', 'submitted']).optional().describe('* `enabled` - Enabled\n* `disabled` - Disabled\n* `submitted` - Submitted'),
   "isRestricted": zod.boolean().optional(),
   "allowedGroupIds": zod.array(zod.int()).optional()
 })

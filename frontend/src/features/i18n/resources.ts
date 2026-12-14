@@ -370,8 +370,11 @@ export const resources = {
         },
         modelExplorer: {
           addToLayer: 'Zu {{layer}} hinzufügen',
+          allModels: 'Alle ({{count}})',
           alreadyAdded: 'Hinzugefügt',
           back: 'Zum vorherigen Modell',
+          containsRelations: 'Enthält / Hat viele (1 → N)',
+          coreModels: 'Kernmodelle ({{count}})',
           description:
             'Durchsuchen Sie Modelle oder folgen Sie direkten Beziehungen. Erst „Hinzufügen“ ändert das Template.',
           directRelations: 'Direkte Beziehungen',
@@ -381,9 +384,12 @@ export const resources = {
           noRelations: 'Keine zugänglichen direkten Beziehungen gefunden.',
           noSearchResults: 'Keine passenden Modelle gefunden.',
           noSelection: 'Modell zum Erkunden auswählen',
+          preferred: 'Empfohlen',
+          quickAdd: '{{model}} direkt hinzufügen',
+          referenceRelations: 'Verweist auf / Nutzt (N → 1)',
           relationsError: 'Beziehungen konnten nicht geladen werden.',
           reverse: 'eingehend',
-          search: 'Modelle und Apps durchsuchen...',
+          search: 'Modelle, Kategorien und Beschreibungen durchsuchen...',
           selectHint:
             'Wählen Sie links ein Modell. Danach können Sie dessen direkte Beziehungen schrittweise erkunden.',
           targetLayer: 'Ziel: {{layer}}',
@@ -1036,8 +1042,11 @@ export const resources = {
         },
         modelExplorer: {
           addToLayer: 'Add to {{layer}}',
+          allModels: 'All ({{count}})',
           alreadyAdded: 'Added',
           back: 'Back to the previous model',
+          containsRelations: 'Contains / Has many (1 → N)',
+          coreModels: 'Core ({{count}})',
           description:
             'Browse models or follow direct relations. The template only changes when you choose Add.',
           directRelations: 'Direct relations',
@@ -1047,9 +1056,12 @@ export const resources = {
           noRelations: 'No accessible direct relations found.',
           noSearchResults: 'No matching models found.',
           noSelection: 'Select a model to explore',
+          preferred: 'Recommended',
+          quickAdd: 'Quick-add {{model}}',
+          referenceRelations: 'References / Uses (N → 1)',
           relationsError: 'Could not load relations.',
           reverse: 'incoming',
-          search: 'Search models and apps...',
+          search: 'Search models, categories, and descriptions...',
           selectHint:
             'Choose a model on the left, then explore its direct relations step by step.',
           targetLayer: 'Target: {{layer}}',

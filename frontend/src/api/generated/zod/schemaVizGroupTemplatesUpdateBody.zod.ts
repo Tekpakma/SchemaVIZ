@@ -7,12 +7,16 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizGroupTemplatesUpdateBodyNameMin = 1;
 export const schemaVizGroupTemplatesUpdateBodyNameMax = 200;
 
+export const schemaVizGroupTemplatesUpdateBodyBackgroundColorMin = 1;
 export const schemaVizGroupTemplatesUpdateBodyBackgroundColorMax = 50;
 
+export const schemaVizGroupTemplatesUpdateBodyBorderColorMin = 1;
 export const schemaVizGroupTemplatesUpdateBodyBorderColorMax = 50;
 
+export const schemaVizGroupTemplatesUpdateBodyBorderStyleMin = 1;
 export const schemaVizGroupTemplatesUpdateBodyBorderStyleMax = 20;
 
 export const schemaVizGroupTemplatesUpdateBodyBorderRadiusMin = 0;
@@ -30,6 +34,7 @@ export const schemaVizGroupTemplatesUpdateBodyPaddingBottomMax = 922337203685477
 export const schemaVizGroupTemplatesUpdateBodyLabelFontSizeMin = 0;
 export const schemaVizGroupTemplatesUpdateBodyLabelFontSizeMax = 9223372036854776000;
 
+export const schemaVizGroupTemplatesUpdateBodyLabelColorMin = 1;
 export const schemaVizGroupTemplatesUpdateBodyLabelColorMax = 50;
 
 export const schemaVizGroupTemplatesUpdateBodyChildColumnsMin = 0;
@@ -41,6 +46,7 @@ export const schemaVizGroupTemplatesUpdateBodyChildGapXMax = 9223372036854776000
 export const schemaVizGroupTemplatesUpdateBodyChildGapYMin = 0;
 export const schemaVizGroupTemplatesUpdateBodyChildGapYMax = 9223372036854776000;
 
+export const schemaVizGroupTemplatesUpdateBodyChildDirectionMin = 1;
 export const schemaVizGroupTemplatesUpdateBodyChildDirectionMax = 20;
 
 export const schemaVizGroupTemplatesUpdateBodyFeatureRankMin = 0;
@@ -49,24 +55,24 @@ export const schemaVizGroupTemplatesUpdateBodyFeatureRankMax = 92233720368547760
 
 export const SchemaVizGroupTemplatesUpdateBody = zod.object({
   "id": zod.uuid().optional(),
-  "name": zod.string().min(1).max(schemaVizGroupTemplatesUpdateBodyNameMax),
+  "name": zod.string().min(schemaVizGroupTemplatesUpdateBodyNameMin).max(schemaVizGroupTemplatesUpdateBodyNameMax),
   "description": zod.string().optional(),
-  "backgroundColor": zod.string().min(1).max(schemaVizGroupTemplatesUpdateBodyBackgroundColorMax).optional().describe('Background color of the group container.'),
+  "backgroundColor": zod.string().min(schemaVizGroupTemplatesUpdateBodyBackgroundColorMin).max(schemaVizGroupTemplatesUpdateBodyBackgroundColorMax).optional().describe('Background color of the group container.'),
   "backgroundOpacity": zod.number().optional().describe('Opacity multiplier for the background (0.0 - 1.0).'),
-  "borderColor": zod.string().min(1).max(schemaVizGroupTemplatesUpdateBodyBorderColorMax).optional().describe('Border color of the group.'),
+  "borderColor": zod.string().min(schemaVizGroupTemplatesUpdateBodyBorderColorMin).max(schemaVizGroupTemplatesUpdateBodyBorderColorMax).optional().describe('Border color of the group.'),
   "borderWidth": zod.number().optional().describe('Border width in px.'),
-  "borderStyle": zod.string().min(1).max(schemaVizGroupTemplatesUpdateBodyBorderStyleMax).optional().describe('CSS border-style: solid, dashed, dotted, etc.'),
+  "borderStyle": zod.string().min(schemaVizGroupTemplatesUpdateBodyBorderStyleMin).max(schemaVizGroupTemplatesUpdateBodyBorderStyleMax).optional().describe('CSS border-style: solid, dashed, dotted, etc.'),
   "borderRadius": zod.int().min(schemaVizGroupTemplatesUpdateBodyBorderRadiusMin).max(schemaVizGroupTemplatesUpdateBodyBorderRadiusMax).optional().describe('Border radius in px.'),
   "paddingTop": zod.int().min(schemaVizGroupTemplatesUpdateBodyPaddingTopMin).max(schemaVizGroupTemplatesUpdateBodyPaddingTopMax).optional().describe('Top padding in px (includes label area).'),
   "paddingX": zod.int().min(schemaVizGroupTemplatesUpdateBodyPaddingXMin).max(schemaVizGroupTemplatesUpdateBodyPaddingXMax).optional().describe('Horizontal padding (left and right) in px.'),
   "paddingBottom": zod.int().min(schemaVizGroupTemplatesUpdateBodyPaddingBottomMin).max(schemaVizGroupTemplatesUpdateBodyPaddingBottomMax).optional().describe('Bottom padding in px.'),
   "labelFontSize": zod.int().min(schemaVizGroupTemplatesUpdateBodyLabelFontSizeMin).max(schemaVizGroupTemplatesUpdateBodyLabelFontSizeMax).optional().describe('Font size of the group label in px.'),
-  "labelColor": zod.string().min(1).max(schemaVizGroupTemplatesUpdateBodyLabelColorMax).optional().describe('Text color of the group label.'),
-  "textContent": zod.unknown().nullish().describe('Optional Lexical editor state for the group label text.'),
+  "labelColor": zod.string().min(schemaVizGroupTemplatesUpdateBodyLabelColorMin).max(schemaVizGroupTemplatesUpdateBodyLabelColorMax).optional().describe('Text color of the group label.'),
+  "textContent": zod.unknown().optional().describe('Optional Lexical editor state for the group label text.'),
   "childColumns": zod.int().min(schemaVizGroupTemplatesUpdateBodyChildColumnsMin).max(schemaVizGroupTemplatesUpdateBodyChildColumnsMax).optional().describe('Number of columns for the child grid layout.'),
   "childGapX": zod.int().min(schemaVizGroupTemplatesUpdateBodyChildGapXMin).max(schemaVizGroupTemplatesUpdateBodyChildGapXMax).optional().describe('Horizontal gap between children in px.'),
   "childGapY": zod.int().min(schemaVizGroupTemplatesUpdateBodyChildGapYMin).max(schemaVizGroupTemplatesUpdateBodyChildGapYMax).optional().describe('Vertical gap between children in px.'),
-  "childDirection": zod.string().min(1).max(schemaVizGroupTemplatesUpdateBodyChildDirectionMax).optional().describe('Layout direction for children: grid, horizontal, or vertical.'),
+  "childDirection": zod.string().min(schemaVizGroupTemplatesUpdateBodyChildDirectionMin).max(schemaVizGroupTemplatesUpdateBodyChildDirectionMax).optional().describe('Layout direction for children: grid, horizontal, or vertical.'),
   "isGlobal": zod.boolean().optional().describe('Global templates are available to all users.'),
   "isFeatured": zod.boolean().optional().describe('Featured templates are highlighted as recommended company defaults.'),
   "featureRank": zod.int().min(schemaVizGroupTemplatesUpdateBodyFeatureRankMin).max(schemaVizGroupTemplatesUpdateBodyFeatureRankMax).nullish().describe('Optional ordering for featured templates. Lower ranks appear first.')

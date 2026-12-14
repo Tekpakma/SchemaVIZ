@@ -7,12 +7,13 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizDrawingsUpdateBodyTitleMin = 1;
 export const schemaVizDrawingsUpdateBodyTitleMax = 200;
 
 
 export const SchemaVizDrawingsUpdateBody = zod.object({
   "id": zod.uuid().optional(),
-  "title": zod.string().min(1).max(schemaVizDrawingsUpdateBodyTitleMax),
+  "title": zod.string().min(schemaVizDrawingsUpdateBodyTitleMin).max(schemaVizDrawingsUpdateBodyTitleMax),
   "description": zod.string().optional(),
   "reactFlowState": zod.unknown().optional(),
   "lexicalState": zod.unknown().optional()

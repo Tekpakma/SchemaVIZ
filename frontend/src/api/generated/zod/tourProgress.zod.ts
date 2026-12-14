@@ -9,7 +9,7 @@ import * as zod from 'zod';
 
 export const TourProgress = zod.object({
   "id": zod.int(),
-  "status": zod.enum(['not_started', 'in_progress', 'completed']).describe('\* `not_started` - Not Started\n\* `in_progress` - In Progress\n\* `completed` - Completed'),
+  "status": zod.enum(['not_started', 'in_progress', 'completed']).describe('* `not_started` - Not Started\n* `in_progress` - In Progress\n* `completed` - Completed'),
   "currentStep": zod.int(),
   "highestStep": zod.int(),
   "metadata": zod.unknown(),

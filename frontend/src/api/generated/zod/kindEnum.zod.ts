@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const KindEnum = zod.enum(['inline', 'template']).describe('\* `inline` - Inline\n\* `template` - Template')
+export const KindEnum = zod.enum(['inline', 'template']).describe('* `inline` - Inline\n* `template` - Template')
 
 export type KindEnum = zod.input<typeof KindEnum>;
 export type KindEnumOutput = zod.output<typeof KindEnum>;

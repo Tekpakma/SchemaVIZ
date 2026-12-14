@@ -7,14 +7,16 @@
  */
 import * as zod from 'zod';
 
+export const queryMetadataRequestRequestAppLabelMin = 1;
 export const queryMetadataRequestRequestAppLabelMax = 100;
 
+export const queryMetadataRequestRequestModelNameMin = 1;
 export const queryMetadataRequestRequestModelNameMax = 100;
 
 
 export const QueryMetadataRequestRequest = zod.object({
-  "appLabel": zod.string().min(1).max(queryMetadataRequestRequestAppLabelMax),
-  "modelName": zod.string().min(1).max(queryMetadataRequestRequestModelNameMax)
+  "appLabel": zod.string().min(queryMetadataRequestRequestAppLabelMin).max(queryMetadataRequestRequestAppLabelMax),
+  "modelName": zod.string().min(queryMetadataRequestRequestModelNameMin).max(queryMetadataRequestRequestModelNameMax)
 })
 
 export type QueryMetadataRequestRequest = zod.input<typeof QueryMetadataRequestRequest>;

@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const TemplateKindEnum = zod.enum(['style', 'generation']).describe('\* `style` - Style\n\* `generation` - Generation')
+export const TemplateKindEnum = zod.enum(['style', 'generation']).describe('* `style` - Style\n* `generation` - Generation')
 
 export type TemplateKindEnum = zod.input<typeof TemplateKindEnum>;
 export type TemplateKindEnumOutput = zod.output<typeof TemplateKindEnum>;

@@ -7,18 +7,22 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizQueryRecordCreateBodyAppLabelMin = 1;
 export const schemaVizQueryRecordCreateBodyAppLabelMax = 100;
 
+export const schemaVizQueryRecordCreateBodyModelNameMin = 1;
 export const schemaVizQueryRecordCreateBodyModelNameMax = 100;
 
+export const schemaVizQueryRecordCreateBodyIdMin = 1;
 
+export const schemaVizQueryRecordCreateBodySelectFieldsItemMin = 1;
 
 
 export const SchemaVizQueryRecordCreateBody = zod.object({
-  "appLabel": zod.string().min(1).max(schemaVizQueryRecordCreateBodyAppLabelMax),
-  "modelName": zod.string().min(1).max(schemaVizQueryRecordCreateBodyModelNameMax),
-  "id": zod.string().min(1),
-  "selectFields": zod.array(zod.string().min(1)).optional()
+  "appLabel": zod.string().min(schemaVizQueryRecordCreateBodyAppLabelMin).max(schemaVizQueryRecordCreateBodyAppLabelMax),
+  "modelName": zod.string().min(schemaVizQueryRecordCreateBodyModelNameMin).max(schemaVizQueryRecordCreateBodyModelNameMax),
+  "id": zod.string().min(schemaVizQueryRecordCreateBodyIdMin),
+  "selectFields": zod.array(zod.string().min(schemaVizQueryRecordCreateBodySelectFieldsItemMin)).optional()
 })
 
 export type SchemaVizQueryRecordCreateBody = zod.input<typeof SchemaVizQueryRecordCreateBody>;

@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const GenerationVersionSelectionEnum = zod.enum(['draft', 'published']).describe('\* `draft` - Draft\n\* `published` - Published')
+export const GenerationVersionSelectionEnum = zod.enum(['draft', 'published']).describe('* `draft` - Draft\n* `published` - Published')
 
 export type GenerationVersionSelectionEnum = zod.input<typeof GenerationVersionSelectionEnum>;
 export type GenerationVersionSelectionEnumOutput = zod.output<typeof GenerationVersionSelectionEnum>;

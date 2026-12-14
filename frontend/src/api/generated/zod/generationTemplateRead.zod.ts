@@ -25,7 +25,7 @@ export const GenerationTemplateRead = zod.object({
   "name": zod.string().max(generationTemplateReadNameMax),
   "description": zod.string().optional(),
   "rootModel": zod.string(),
-  "scope": zod.enum(['owner', 'global']).describe('\* `owner` - owner\n\* `global` - global'),
+  "scope": zod.enum(['owner', 'global']).describe('* `owner` - owner\n* `global` - global'),
   "ownedByCurrentUser": zod.boolean(),
   "featured": zod.object({
   "enabled": zod.boolean().default(generationTemplateReadFeaturedOneEnabledDefault),
@@ -37,8 +37,8 @@ export const GenerationTemplateRead = zod.object({
   "versionNumber": zod.int(),
   "rootModel": zod.string(),
   "layoutSettings": zod.object({
-  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('\* `Layered` - Layered\n\* `Tree` - Tree\n\* `Force` - Force\n\* `Radial` - Radial'),
-  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('\* `LR` - LR\n\* `RL` - RL\n\* `TB` - TB\n\* `BT` - BT'),
+  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('* `Layered` - Layered\n* `Tree` - Tree\n* `Force` - Force\n* `Radial` - Radial'),
+  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('* `LR` - LR\n* `RL` - RL\n* `TB` - TB\n* `BT` - BT'),
   "swatches": zod.array(zod.string()).optional(),
   "styleDrafts": zod.record(zod.string(), zod.unknown()).optional().describe('Per-step in-flight style drafts keyed by step id. Each value holds the unsaved RecipeStyleDraft (textContent, visualStyles, dimensions, …) used to render live previews before the user saves them as StyleTemplate rows.')
 }),
@@ -55,12 +55,12 @@ export const GenerationTemplateRead = zod.object({
   "childIds": zod.array(zod.string()).optional(),
   "relationship": zod.string().nullish(),
   "resolvedModelId": zod.string().optional(),
-  "visibility": zod.enum(['visible', 'hidden']).describe('\* `visible` - visible\n\* `hidden` - hidden').default(generationTemplateReadDraftVersionOneDefinitionOneStepsByIdVisibilityDefault),
-  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('\* `none` - none\n\* `group` - group\n\* `breakout` - breakout\n\* `reference` - reference').default(generationTemplateReadDraftVersionOneDefinitionOneStepsByIdGroupModeDefault),
+  "visibility": zod.enum(['visible', 'hidden']).describe('* `visible` - visible\n* `hidden` - hidden').default(generationTemplateReadDraftVersionOneDefinitionOneStepsByIdVisibilityDefault),
+  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('* `none` - none\n* `group` - group\n* `breakout` - breakout\n* `reference` - reference').default(generationTemplateReadDraftVersionOneDefinitionOneStepsByIdGroupModeDefault),
   "styleTemplateId": zod.string().nullish(),
   "groupTemplateId": zod.string().nullish(),
   "label": zod.string().nullish(),
-  "filter": zod.unknown().nullish()
+  "filter": zod.unknown().optional()
 }))
 })
 }),zod.null()]),
@@ -69,8 +69,8 @@ export const GenerationTemplateRead = zod.object({
   "versionNumber": zod.int(),
   "rootModel": zod.string(),
   "layoutSettings": zod.object({
-  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('\* `Layered` - Layered\n\* `Tree` - Tree\n\* `Force` - Force\n\* `Radial` - Radial'),
-  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('\* `LR` - LR\n\* `RL` - RL\n\* `TB` - TB\n\* `BT` - BT'),
+  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('* `Layered` - Layered\n* `Tree` - Tree\n* `Force` - Force\n* `Radial` - Radial'),
+  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('* `LR` - LR\n* `RL` - RL\n* `TB` - TB\n* `BT` - BT'),
   "swatches": zod.array(zod.string()).optional(),
   "styleDrafts": zod.record(zod.string(), zod.unknown()).optional().describe('Per-step in-flight style drafts keyed by step id. Each value holds the unsaved RecipeStyleDraft (textContent, visualStyles, dimensions, …) used to render live previews before the user saves them as StyleTemplate rows.')
 }),
@@ -87,12 +87,12 @@ export const GenerationTemplateRead = zod.object({
   "childIds": zod.array(zod.string()).optional(),
   "relationship": zod.string().nullish(),
   "resolvedModelId": zod.string().optional(),
-  "visibility": zod.enum(['visible', 'hidden']).describe('\* `visible` - visible\n\* `hidden` - hidden').default(generationTemplateReadPublishedVersionOneDefinitionOneStepsByIdVisibilityDefault),
-  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('\* `none` - none\n\* `group` - group\n\* `breakout` - breakout\n\* `reference` - reference').default(generationTemplateReadPublishedVersionOneDefinitionOneStepsByIdGroupModeDefault),
+  "visibility": zod.enum(['visible', 'hidden']).describe('* `visible` - visible\n* `hidden` - hidden').default(generationTemplateReadPublishedVersionOneDefinitionOneStepsByIdVisibilityDefault),
+  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('* `none` - none\n* `group` - group\n* `breakout` - breakout\n* `reference` - reference').default(generationTemplateReadPublishedVersionOneDefinitionOneStepsByIdGroupModeDefault),
   "styleTemplateId": zod.string().nullish(),
   "groupTemplateId": zod.string().nullish(),
   "label": zod.string().nullish(),
-  "filter": zod.unknown().nullish()
+  "filter": zod.unknown().optional()
 }))
 })
 }),zod.null()]),

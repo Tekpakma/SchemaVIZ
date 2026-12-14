@@ -8,7 +8,7 @@
 import * as zod from 'zod';
 
 export const DrawingImportRequest = zod.object({
-  "file": zod.instanceof(File)
+  "file": zod.instanceof(Blob)
 })
 
 export type DrawingImportRequest = zod.input<typeof DrawingImportRequest>;

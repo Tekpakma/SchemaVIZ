@@ -7,51 +7,58 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizGenerationTemplatesUpdateBodyNameMin = 1;
 export const schemaVizGenerationTemplatesUpdateBodyNameMax = 200;
 
 export const schemaVizGenerationTemplatesUpdateBodyDescriptionDefault = ``;
+export const schemaVizGenerationTemplatesUpdateBodyRootModelMin = 1;
 export const schemaVizGenerationTemplatesUpdateBodyRootModelMax = 200;
 
 export const schemaVizGenerationTemplatesUpdateBodyScopeDefault = `owner`;
 export const schemaVizGenerationTemplatesUpdateBodyFeaturedEnabledDefault = false;
 export const schemaVizGenerationTemplatesUpdateBodyFeaturedRankMin = 0;
 
+export const schemaVizGenerationTemplatesUpdateBodyDefinitionRootStepIdMin = 1;
 
+export const schemaVizGenerationTemplatesUpdateBodyDefinitionStepsByIdIdMin = 1;
 
+export const schemaVizGenerationTemplatesUpdateBodyDefinitionStepsByIdChildIdsItemMin = 1;
 
 export const schemaVizGenerationTemplatesUpdateBodyDefinitionStepsByIdVisibilityDefault = `visible`;
 export const schemaVizGenerationTemplatesUpdateBodyDefinitionStepsByIdGroupModeDefault = `none`;
+export const schemaVizGenerationTemplatesUpdateBodyLayoutSettingsSwatchesItemMin = 1;
+
 
 export const SchemaVizGenerationTemplatesUpdateBody = zod.object({
-  "name": zod.string().min(1).max(schemaVizGenerationTemplatesUpdateBodyNameMax),
+  "name": zod.string().min(schemaVizGenerationTemplatesUpdateBodyNameMin).max(schemaVizGenerationTemplatesUpdateBodyNameMax),
   "description": zod.string().default(schemaVizGenerationTemplatesUpdateBodyDescriptionDefault),
-  "rootModel": zod.string().min(1).max(schemaVizGenerationTemplatesUpdateBodyRootModelMax),
-  "scope": zod.enum(['owner', 'global']).describe('\* `owner` - Owner\n\* `global` - Global').default(schemaVizGenerationTemplatesUpdateBodyScopeDefault),
+  "rootModel": zod.string().min(schemaVizGenerationTemplatesUpdateBodyRootModelMin).max(schemaVizGenerationTemplatesUpdateBodyRootModelMax),
+  "scope": zod.enum(['owner', 'global']).describe('* `owner` - Owner\n* `global` - Global').default(schemaVizGenerationTemplatesUpdateBodyScopeDefault),
   "featured": zod.object({
   "enabled": zod.boolean().default(schemaVizGenerationTemplatesUpdateBodyFeaturedEnabledDefault),
   "rank": zod.int().min(schemaVizGenerationTemplatesUpdateBodyFeaturedRankMin).nullish()
 }).optional(),
   "shareSlug": zod.string().nullish(),
   "definition": zod.object({
-  "rootStepId": zod.string().min(1),
+  "rootStepId": zod.string().min(schemaVizGenerationTemplatesUpdateBodyDefinitionRootStepIdMin),
   "stepsById": zod.record(zod.string(), zod.object({
-  "id": zod.string().min(1).optional(),
+  "id": zod.string().min(schemaVizGenerationTemplatesUpdateBodyDefinitionStepsByIdIdMin).optional(),
   "parentId": zod.string().nullish(),
-  "childIds": zod.array(zod.string().min(1)).optional(),
+  "childIds": zod.array(zod.string().min(schemaVizGenerationTemplatesUpdateBodyDefinitionStepsByIdChildIdsItemMin)).optional(),
   "relationship": zod.string().nullish(),
   "resolvedModelId": zod.string().optional(),
-  "visibility": zod.enum(['visible', 'hidden']).describe('\* `visible` - visible\n\* `hidden` - hidden').default(schemaVizGenerationTemplatesUpdateBodyDefinitionStepsByIdVisibilityDefault),
-  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('\* `none` - none\n\* `group` - group\n\* `breakout` - breakout\n\* `reference` - reference').default(schemaVizGenerationTemplatesUpdateBodyDefinitionStepsByIdGroupModeDefault),
+  "visibility": zod.enum(['visible', 'hidden']).describe('* `visible` - visible\n* `hidden` - hidden').default(schemaVizGenerationTemplatesUpdateBodyDefinitionStepsByIdVisibilityDefault),
+  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('* `none` - none\n* `group` - group\n* `breakout` - breakout\n* `reference` - reference').default(schemaVizGenerationTemplatesUpdateBodyDefinitionStepsByIdGroupModeDefault),
   "styleTemplateId": zod.string().nullish(),
   "groupTemplateId": zod.string().nullish(),
   "label": zod.string().nullish(),
-  "filter": zod.unknown().nullish()
+  "filter": zod.unknown().optional()
 }))
 }),
   "layoutSettings": zod.object({
-  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('\* `Layered` - Layered\n\* `Tree` - Tree\n\* `Force` - Force\n\* `Radial` - Radial'),
-  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('\* `LR` - LR\n\* `RL` - RL\n\* `TB` - TB\n\* `BT` - BT'),
-  "swatches": zod.array(zod.string().min(1)).optional(),
+  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('* `Layered` - Layered\n* `Tree` - Tree\n* `Force` - Force\n* `Radial` - Radial'),
+  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('* `LR` - LR\n* `RL` - RL\n* `TB` - TB\n* `BT` - BT'),
+  "swatches": zod.array(zod.string().min(schemaVizGenerationTemplatesUpdateBodyLayoutSettingsSwatchesItemMin)).optional(),
   "styleDrafts": zod.record(zod.string(), zod.unknown()).optional().describe('Per-step in-flight style drafts keyed by step id. Each value holds the unsaved RecipeStyleDraft (textContent, visualStyles, dimensions, …) used to render live previews before the user saves them as StyleTemplate rows.')
 }).optional()
 })

@@ -7,11 +7,12 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizModelTemplateDefaultsPartialUpdateBodyModelRefMin = 1;
 
 
 export const SchemaVizModelTemplateDefaultsPartialUpdateBody = zod.object({
   "id": zod.uuid().optional(),
-  "modelRef": zod.string().min(1).optional(),
+  "modelRef": zod.string().min(schemaVizModelTemplateDefaultsPartialUpdateBodyModelRefMin).optional(),
   "styleTemplateId": zod.uuid().optional()
 })
 

@@ -7,25 +7,28 @@
  */
 import * as zod from 'zod';
 
+export const generationDefinitionSchemaRequestRootStepIdMin = 1;
 
+export const generationDefinitionSchemaRequestStepsByIdIdMin = 1;
 
+export const generationDefinitionSchemaRequestStepsByIdChildIdsItemMin = 1;
 
 export const generationDefinitionSchemaRequestStepsByIdVisibilityDefault = `visible`;
 export const generationDefinitionSchemaRequestStepsByIdGroupModeDefault = `none`;
 export const GenerationDefinitionSchemaRequest = zod.object({
-  "rootStepId": zod.string().min(1),
+  "rootStepId": zod.string().min(generationDefinitionSchemaRequestRootStepIdMin),
   "stepsById": zod.record(zod.string(), zod.object({
-  "id": zod.string().min(1).optional(),
+  "id": zod.string().min(generationDefinitionSchemaRequestStepsByIdIdMin).optional(),
   "parentId": zod.string().nullish(),
-  "childIds": zod.array(zod.string().min(1)).optional(),
+  "childIds": zod.array(zod.string().min(generationDefinitionSchemaRequestStepsByIdChildIdsItemMin)).optional(),
   "relationship": zod.string().nullish(),
   "resolvedModelId": zod.string().optional(),
-  "visibility": zod.enum(['visible', 'hidden']).describe('\* `visible` - visible\n\* `hidden` - hidden').default(generationDefinitionSchemaRequestStepsByIdVisibilityDefault),
-  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('\* `none` - none\n\* `group` - group\n\* `breakout` - breakout\n\* `reference` - reference').default(generationDefinitionSchemaRequestStepsByIdGroupModeDefault),
+  "visibility": zod.enum(['visible', 'hidden']).describe('* `visible` - visible\n* `hidden` - hidden').default(generationDefinitionSchemaRequestStepsByIdVisibilityDefault),
+  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('* `none` - none\n* `group` - group\n* `breakout` - breakout\n* `reference` - reference').default(generationDefinitionSchemaRequestStepsByIdGroupModeDefault),
   "styleTemplateId": zod.string().nullish(),
   "groupTemplateId": zod.string().nullish(),
   "label": zod.string().nullish(),
-  "filter": zod.unknown().nullish()
+  "filter": zod.unknown().optional()
 }))
 })
 

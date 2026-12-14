@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const TemplateScopeEnum = zod.enum(['owner', 'global']).describe('\* `owner` - owner\n\* `global` - global')
+export const TemplateScopeEnum = zod.enum(['owner', 'global']).describe('* `owner` - owner\n* `global` - global')
 
 export type TemplateScopeEnum = zod.input<typeof TemplateScopeEnum>;
 export type TemplateScopeEnumOutput = zod.output<typeof TemplateScopeEnum>;

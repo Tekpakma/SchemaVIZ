@@ -87,7 +87,7 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "name": zod.string().max(generationTemplateQuickAccessEntryTemplateNameMax),
   "description": zod.string().optional(),
   "rootModel": zod.string(),
-  "scope": zod.enum(['owner', 'global']).describe('\* `owner` - owner\n\* `global` - global'),
+  "scope": zod.enum(['owner', 'global']).describe('* `owner` - owner\n* `global` - global'),
   "ownedByCurrentUser": zod.boolean(),
   "featured": zod.object({
   "enabled": zod.boolean().default(generationTemplateQuickAccessEntryTemplateFeaturedOneEnabledDefault),
@@ -99,8 +99,8 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "versionNumber": zod.int(),
   "rootModel": zod.string(),
   "layoutSettings": zod.object({
-  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('\* `Layered` - Layered\n\* `Tree` - Tree\n\* `Force` - Force\n\* `Radial` - Radial'),
-  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('\* `LR` - LR\n\* `RL` - RL\n\* `TB` - TB\n\* `BT` - BT'),
+  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('* `Layered` - Layered\n* `Tree` - Tree\n* `Force` - Force\n* `Radial` - Radial'),
+  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('* `LR` - LR\n* `RL` - RL\n* `TB` - TB\n* `BT` - BT'),
   "swatches": zod.array(zod.string()).optional(),
   "styleDrafts": zod.record(zod.string(), zod.unknown()).optional().describe('Per-step in-flight style drafts keyed by step id. Each value holds the unsaved RecipeStyleDraft (textContent, visualStyles, dimensions, …) used to render live previews before the user saves them as StyleTemplate rows.')
 }),
@@ -117,12 +117,12 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "childIds": zod.array(zod.string()).optional(),
   "relationship": zod.string().nullish(),
   "resolvedModelId": zod.string().optional(),
-  "visibility": zod.enum(['visible', 'hidden']).describe('\* `visible` - visible\n\* `hidden` - hidden').default(generationTemplateQuickAccessEntryTemplateDraftVersionOneDefinitionOneStepsByIdVisibilityDefault),
-  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('\* `none` - none\n\* `group` - group\n\* `breakout` - breakout\n\* `reference` - reference').default(generationTemplateQuickAccessEntryTemplateDraftVersionOneDefinitionOneStepsByIdGroupModeDefault),
+  "visibility": zod.enum(['visible', 'hidden']).describe('* `visible` - visible\n* `hidden` - hidden').default(generationTemplateQuickAccessEntryTemplateDraftVersionOneDefinitionOneStepsByIdVisibilityDefault),
+  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('* `none` - none\n* `group` - group\n* `breakout` - breakout\n* `reference` - reference').default(generationTemplateQuickAccessEntryTemplateDraftVersionOneDefinitionOneStepsByIdGroupModeDefault),
   "styleTemplateId": zod.string().nullish(),
   "groupTemplateId": zod.string().nullish(),
   "label": zod.string().nullish(),
-  "filter": zod.unknown().nullish()
+  "filter": zod.unknown().optional()
 }))
 })
 }),zod.null()]),
@@ -131,8 +131,8 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "versionNumber": zod.int(),
   "rootModel": zod.string(),
   "layoutSettings": zod.object({
-  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('\* `Layered` - Layered\n\* `Tree` - Tree\n\* `Force` - Force\n\* `Radial` - Radial'),
-  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('\* `LR` - LR\n\* `RL` - RL\n\* `TB` - TB\n\* `BT` - BT'),
+  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('* `Layered` - Layered\n* `Tree` - Tree\n* `Force` - Force\n* `Radial` - Radial'),
+  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('* `LR` - LR\n* `RL` - RL\n* `TB` - TB\n* `BT` - BT'),
   "swatches": zod.array(zod.string()).optional(),
   "styleDrafts": zod.record(zod.string(), zod.unknown()).optional().describe('Per-step in-flight style drafts keyed by step id. Each value holds the unsaved RecipeStyleDraft (textContent, visualStyles, dimensions, …) used to render live previews before the user saves them as StyleTemplate rows.')
 }),
@@ -149,12 +149,12 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "childIds": zod.array(zod.string()).optional(),
   "relationship": zod.string().nullish(),
   "resolvedModelId": zod.string().optional(),
-  "visibility": zod.enum(['visible', 'hidden']).describe('\* `visible` - visible\n\* `hidden` - hidden').default(generationTemplateQuickAccessEntryTemplatePublishedVersionOneDefinitionOneStepsByIdVisibilityDefault),
-  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('\* `none` - none\n\* `group` - group\n\* `breakout` - breakout\n\* `reference` - reference').default(generationTemplateQuickAccessEntryTemplatePublishedVersionOneDefinitionOneStepsByIdGroupModeDefault),
+  "visibility": zod.enum(['visible', 'hidden']).describe('* `visible` - visible\n* `hidden` - hidden').default(generationTemplateQuickAccessEntryTemplatePublishedVersionOneDefinitionOneStepsByIdVisibilityDefault),
+  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('* `none` - none\n* `group` - group\n* `breakout` - breakout\n* `reference` - reference').default(generationTemplateQuickAccessEntryTemplatePublishedVersionOneDefinitionOneStepsByIdGroupModeDefault),
   "styleTemplateId": zod.string().nullish(),
   "groupTemplateId": zod.string().nullish(),
   "label": zod.string().nullish(),
-  "filter": zod.unknown().nullish()
+  "filter": zod.unknown().optional()
 }))
 })
 }),zod.null()]),
@@ -167,21 +167,21 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "updatedAt": zod.iso.datetime({"offset":true}),
   "revision": zod.int().min(generationTemplateQuickAccessEntryTemplateRevisionMin).max(generationTemplateQuickAccessEntryTemplateRevisionMax).optional()
 }),
-  "source": zod.enum(['own', 'featured']).describe('\* `own` - Own\n\* `featured` - Featured'),
+  "source": zod.enum(['own', 'featured']).describe('* `own` - Own\n* `featured` - Featured'),
   "sampleRecordId": zod.string().nullable(),
   "sampleRecordDisplayName": zod.string().nullable(),
-  "previewStatus": zod.enum(['ready', 'no_record', 'error']).describe('\* `ready` - Ready\n\* `no_record` - No Record\n\* `error` - Error'),
+  "previewStatus": zod.enum(['ready', 'no_record', 'error']).describe('* `ready` - Ready\n* `no_record` - No Record\n* `error` - Error'),
   "run": zod.union([zod.object({
   "mode": zod.string(),
   "sourceVersion": zod.object({
-  "kind": zod.enum(['inline', 'template']).describe('\* `inline` - Inline\n\* `template` - Template'),
-  "selection": zod.enum(['draft', 'published']).describe('\* `draft` - Draft\n\* `published` - Published'),
+  "kind": zod.enum(['inline', 'template']).describe('* `inline` - Inline\n* `template` - Template'),
+  "selection": zod.enum(['draft', 'published']).describe('* `draft` - Draft\n* `published` - Published'),
   "versionId": zod.string().nullable(),
   "versionNumber": zod.int().nullable(),
   "rootModel": zod.string(),
   "layoutSettings": zod.object({
-  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('\* `Layered` - Layered\n\* `Tree` - Tree\n\* `Force` - Force\n\* `Radial` - Radial'),
-  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('\* `LR` - LR\n\* `RL` - RL\n\* `TB` - TB\n\* `BT` - BT'),
+  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('* `Layered` - Layered\n* `Tree` - Tree\n* `Force` - Force\n* `Radial` - Radial'),
+  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('* `LR` - LR\n* `RL` - RL\n* `TB` - TB\n* `BT` - BT'),
   "swatches": zod.array(zod.string()).optional(),
   "styleDrafts": zod.record(zod.string(), zod.unknown()).optional().describe('Per-step in-flight style drafts keyed by step id. Each value holds the unsaved RecipeStyleDraft (textContent, visualStyles, dimensions, …) used to render live previews before the user saves them as StyleTemplate rows.')
 }),
@@ -196,7 +196,7 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "visualStyles": zod.unknown().optional().describe('CSS properties: colors, borders, backgrounds, etc.'),
   "dimensions": zod.unknown().optional().describe('Default width and height of the node'),
   "typeSpecificData": zod.unknown().optional().describe('Node-type specific data such as shape and shape colors.'),
-  "textContent": zod.unknown().nullish().describe('Lexical editor state, may reference model fields via {{field_name}}'),
+  "textContent": zod.unknown().optional().describe('Lexical editor state, may reference model fields via {{field_name}}'),
   "requiredFields": zod.unknown().optional().describe('List of model field names this template needs, e.g. [\'hostname\', \'ip_address\']'),
   "targetModel": zod.string().nullish(),
   "targetModelStatus": zod.string(),
@@ -223,7 +223,7 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "paddingBottom": zod.int().min(generationTemplateQuickAccessEntryRunOneGroupTemplatesItemPaddingBottomMin).max(generationTemplateQuickAccessEntryRunOneGroupTemplatesItemPaddingBottomMax).optional().describe('Bottom padding in px.'),
   "labelFontSize": zod.int().min(generationTemplateQuickAccessEntryRunOneGroupTemplatesItemLabelFontSizeMin).max(generationTemplateQuickAccessEntryRunOneGroupTemplatesItemLabelFontSizeMax).optional().describe('Font size of the group label in px.'),
   "labelColor": zod.string().max(generationTemplateQuickAccessEntryRunOneGroupTemplatesItemLabelColorMax).optional().describe('Text color of the group label.'),
-  "textContent": zod.unknown().nullish().describe('Optional Lexical editor state for the group label text.'),
+  "textContent": zod.unknown().optional().describe('Optional Lexical editor state for the group label text.'),
   "childColumns": zod.int().min(generationTemplateQuickAccessEntryRunOneGroupTemplatesItemChildColumnsMin).max(generationTemplateQuickAccessEntryRunOneGroupTemplatesItemChildColumnsMax).optional().describe('Number of columns for the child grid layout.'),
   "childGapX": zod.int().min(generationTemplateQuickAccessEntryRunOneGroupTemplatesItemChildGapXMin).max(generationTemplateQuickAccessEntryRunOneGroupTemplatesItemChildGapXMax).optional().describe('Horizontal gap between children in px.'),
   "childGapY": zod.int().min(generationTemplateQuickAccessEntryRunOneGroupTemplatesItemChildGapYMin).max(generationTemplateQuickAccessEntryRunOneGroupTemplatesItemChildGapYMax).optional().describe('Vertical gap between children in px.'),
@@ -240,7 +240,7 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "name": zod.string().max(generationTemplateQuickAccessEntryRunOneTemplateNameMax),
   "description": zod.string().optional(),
   "rootModel": zod.string(),
-  "scope": zod.enum(['owner', 'global']).describe('\* `owner` - owner\n\* `global` - global'),
+  "scope": zod.enum(['owner', 'global']).describe('* `owner` - owner\n* `global` - global'),
   "ownedByCurrentUser": zod.boolean(),
   "featured": zod.object({
   "enabled": zod.boolean().default(generationTemplateQuickAccessEntryRunOneTemplateFeaturedOneEnabledDefault),
@@ -252,8 +252,8 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "versionNumber": zod.int(),
   "rootModel": zod.string(),
   "layoutSettings": zod.object({
-  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('\* `Layered` - Layered\n\* `Tree` - Tree\n\* `Force` - Force\n\* `Radial` - Radial'),
-  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('\* `LR` - LR\n\* `RL` - RL\n\* `TB` - TB\n\* `BT` - BT'),
+  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('* `Layered` - Layered\n* `Tree` - Tree\n* `Force` - Force\n* `Radial` - Radial'),
+  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('* `LR` - LR\n* `RL` - RL\n* `TB` - TB\n* `BT` - BT'),
   "swatches": zod.array(zod.string()).optional(),
   "styleDrafts": zod.record(zod.string(), zod.unknown()).optional().describe('Per-step in-flight style drafts keyed by step id. Each value holds the unsaved RecipeStyleDraft (textContent, visualStyles, dimensions, …) used to render live previews before the user saves them as StyleTemplate rows.')
 }),
@@ -270,12 +270,12 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "childIds": zod.array(zod.string()).optional(),
   "relationship": zod.string().nullish(),
   "resolvedModelId": zod.string().optional(),
-  "visibility": zod.enum(['visible', 'hidden']).describe('\* `visible` - visible\n\* `hidden` - hidden').default(generationTemplateQuickAccessEntryRunOneTemplateDraftVersionOneDefinitionOneStepsByIdVisibilityDefault),
-  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('\* `none` - none\n\* `group` - group\n\* `breakout` - breakout\n\* `reference` - reference').default(generationTemplateQuickAccessEntryRunOneTemplateDraftVersionOneDefinitionOneStepsByIdGroupModeDefault),
+  "visibility": zod.enum(['visible', 'hidden']).describe('* `visible` - visible\n* `hidden` - hidden').default(generationTemplateQuickAccessEntryRunOneTemplateDraftVersionOneDefinitionOneStepsByIdVisibilityDefault),
+  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('* `none` - none\n* `group` - group\n* `breakout` - breakout\n* `reference` - reference').default(generationTemplateQuickAccessEntryRunOneTemplateDraftVersionOneDefinitionOneStepsByIdGroupModeDefault),
   "styleTemplateId": zod.string().nullish(),
   "groupTemplateId": zod.string().nullish(),
   "label": zod.string().nullish(),
-  "filter": zod.unknown().nullish()
+  "filter": zod.unknown().optional()
 }))
 })
 }),zod.null()]),
@@ -284,8 +284,8 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "versionNumber": zod.int(),
   "rootModel": zod.string(),
   "layoutSettings": zod.object({
-  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('\* `Layered` - Layered\n\* `Tree` - Tree\n\* `Force` - Force\n\* `Radial` - Radial'),
-  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('\* `LR` - LR\n\* `RL` - RL\n\* `TB` - TB\n\* `BT` - BT'),
+  "layoutAlgorithm": zod.enum(['Layered', 'Tree', 'Force', 'Radial']).optional().describe('* `Layered` - Layered\n* `Tree` - Tree\n* `Force` - Force\n* `Radial` - Radial'),
+  "layoutDirection": zod.enum(['LR', 'RL', 'TB', 'BT']).optional().describe('* `LR` - LR\n* `RL` - RL\n* `TB` - TB\n* `BT` - BT'),
   "swatches": zod.array(zod.string()).optional(),
   "styleDrafts": zod.record(zod.string(), zod.unknown()).optional().describe('Per-step in-flight style drafts keyed by step id. Each value holds the unsaved RecipeStyleDraft (textContent, visualStyles, dimensions, …) used to render live previews before the user saves them as StyleTemplate rows.')
 }),
@@ -302,12 +302,12 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "childIds": zod.array(zod.string()).optional(),
   "relationship": zod.string().nullish(),
   "resolvedModelId": zod.string().optional(),
-  "visibility": zod.enum(['visible', 'hidden']).describe('\* `visible` - visible\n\* `hidden` - hidden').default(generationTemplateQuickAccessEntryRunOneTemplatePublishedVersionOneDefinitionOneStepsByIdVisibilityDefault),
-  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('\* `none` - none\n\* `group` - group\n\* `breakout` - breakout\n\* `reference` - reference').default(generationTemplateQuickAccessEntryRunOneTemplatePublishedVersionOneDefinitionOneStepsByIdGroupModeDefault),
+  "visibility": zod.enum(['visible', 'hidden']).describe('* `visible` - visible\n* `hidden` - hidden').default(generationTemplateQuickAccessEntryRunOneTemplatePublishedVersionOneDefinitionOneStepsByIdVisibilityDefault),
+  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('* `none` - none\n* `group` - group\n* `breakout` - breakout\n* `reference` - reference').default(generationTemplateQuickAccessEntryRunOneTemplatePublishedVersionOneDefinitionOneStepsByIdGroupModeDefault),
   "styleTemplateId": zod.string().nullish(),
   "groupTemplateId": zod.string().nullish(),
   "label": zod.string().nullish(),
-  "filter": zod.unknown().nullish()
+  "filter": zod.unknown().optional()
 }))
 })
 }),zod.null()]),
@@ -321,7 +321,7 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "revision": zod.int().min(generationTemplateQuickAccessEntryRunOneTemplateRevisionMin).max(generationTemplateQuickAccessEntryRunOneTemplateRevisionMax).optional()
 }).optional()
 }),zod.null()]).optional(),
-  "result": zod.unknown().nullish(),
+  "result": zod.unknown().optional(),
   "styleTemplates": zod.array(zod.object({
   "id": zod.uuid().optional(),
   "name": zod.string().max(generationTemplateQuickAccessEntryStyleTemplatesItemNameMax),
@@ -329,7 +329,7 @@ export const GenerationTemplateQuickAccessEntry = zod.object({
   "visualStyles": zod.unknown().optional().describe('CSS properties: colors, borders, backgrounds, etc.'),
   "dimensions": zod.unknown().optional().describe('Default width and height of the node'),
   "typeSpecificData": zod.unknown().optional().describe('Node-type specific data such as shape and shape colors.'),
-  "textContent": zod.unknown().nullish().describe('Lexical editor state, may reference model fields via {{field_name}}'),
+  "textContent": zod.unknown().optional().describe('Lexical editor state, may reference model fields via {{field_name}}'),
   "requiredFields": zod.unknown().optional().describe('List of model field names this template needs, e.g. [\'hostname\', \'ip_address\']'),
   "targetModel": zod.string().nullish(),
   "targetModelStatus": zod.string(),

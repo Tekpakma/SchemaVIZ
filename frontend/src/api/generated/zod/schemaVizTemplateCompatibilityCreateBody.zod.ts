@@ -7,12 +7,14 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizTemplateCompatibilityCreateBodyRequiredFieldsItemMin = 1;
 
+export const schemaVizTemplateCompatibilityCreateBodyTargetModelMin = 1;
 
 export const schemaVizTemplateCompatibilityCreateBodyIsModelExclusiveDefault = false;
 export const SchemaVizTemplateCompatibilityCreateBody = zod.object({
-  "requiredFields": zod.array(zod.string().min(1)).optional(),
-  "targetModel": zod.string().min(1).nullish(),
+  "requiredFields": zod.array(zod.string().min(schemaVizTemplateCompatibilityCreateBodyRequiredFieldsItemMin)).optional(),
+  "targetModel": zod.string().min(schemaVizTemplateCompatibilityCreateBodyTargetModelMin).nullish(),
   "isModelExclusive": zod.boolean().default(schemaVizTemplateCompatibilityCreateBodyIsModelExclusiveDefault)
 })
 

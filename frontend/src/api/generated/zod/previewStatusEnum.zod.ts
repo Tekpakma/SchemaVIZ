@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const PreviewStatusEnum = zod.enum(['ready', 'no_record', 'error']).describe('\* `ready` - Ready\n\* `no_record` - No Record\n\* `error` - Error')
+export const PreviewStatusEnum = zod.enum(['ready', 'no_record', 'error']).describe('* `ready` - Ready\n* `no_record` - No Record\n* `error` - Error')
 
 export type PreviewStatusEnum = zod.input<typeof PreviewStatusEnum>;
 export type PreviewStatusEnumOutput = zod.output<typeof PreviewStatusEnum>;

@@ -7,15 +7,17 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizRouteProbeCreateBodySampleRecordIdMin = 1;
 
 export const schemaVizRouteProbeCreateBodySampleSizeDefault = 5;
+export const schemaVizRouteProbeCreateBodySampleSizeMin = 1;
 export const schemaVizRouteProbeCreateBodySampleSizeMax = 20;
 
 
 export const SchemaVizRouteProbeCreateBody = zod.object({
   "route": zod.array(zod.record(zod.string(), zod.unknown())).describe('Route steps from find_path: [{fromModel, toModel, viaField, isForward}]'),
-  "sampleRecordId": zod.string().min(1).optional().describe('Optional start record ID'),
-  "sampleSize": zod.int().min(1).max(schemaVizRouteProbeCreateBodySampleSizeMax).default(schemaVizRouteProbeCreateBodySampleSizeDefault)
+  "sampleRecordId": zod.string().min(schemaVizRouteProbeCreateBodySampleRecordIdMin).optional().describe('Optional start record ID'),
+  "sampleSize": zod.int().min(schemaVizRouteProbeCreateBodySampleSizeMin).max(schemaVizRouteProbeCreateBodySampleSizeMax).default(schemaVizRouteProbeCreateBodySampleSizeDefault)
 })
 
 export type SchemaVizRouteProbeCreateBody = zod.input<typeof SchemaVizRouteProbeCreateBody>;

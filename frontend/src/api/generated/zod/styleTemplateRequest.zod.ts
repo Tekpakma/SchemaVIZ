@@ -7,8 +7,10 @@
  */
 import * as zod from 'zod';
 
+export const styleTemplateRequestNameMin = 1;
 export const styleTemplateRequestNameMax = 200;
 
+export const styleTemplateRequestTargetModelMin = 1;
 
 export const styleTemplateRequestFeatureRankMin = 0;
 export const styleTemplateRequestFeatureRankMax = 9223372036854776000;
@@ -16,14 +18,14 @@ export const styleTemplateRequestFeatureRankMax = 9223372036854776000;
 
 export const StyleTemplateRequest = zod.object({
   "id": zod.uuid().optional(),
-  "name": zod.string().min(1).max(styleTemplateRequestNameMax),
+  "name": zod.string().min(styleTemplateRequestNameMin).max(styleTemplateRequestNameMax),
   "description": zod.string().optional(),
   "visualStyles": zod.unknown().optional().describe('CSS properties: colors, borders, backgrounds, etc.'),
   "dimensions": zod.unknown().optional().describe('Default width and height of the node'),
   "typeSpecificData": zod.unknown().optional().describe('Node-type specific data such as shape and shape colors.'),
-  "textContent": zod.unknown().nullish().describe('Lexical editor state, may reference model fields via {{field_name}}'),
+  "textContent": zod.unknown().optional().describe('Lexical editor state, may reference model fields via {{field_name}}'),
   "requiredFields": zod.unknown().optional().describe('List of model field names this template needs, e.g. [\'hostname\', \'ip_address\']'),
-  "targetModel": zod.string().min(1).nullish(),
+  "targetModel": zod.string().min(styleTemplateRequestTargetModelMin).nullish(),
   "isModelExclusive": zod.boolean().optional().describe('When enabled, this template can only be applied to the selected target model.'),
   "isGlobal": zod.boolean().optional().describe('Global templates are available to all users'),
   "isFeatured": zod.boolean().optional().describe('Featured templates are highlighted as recommended company defaults.'),

@@ -5,7 +5,9 @@ import {
   CheckIcon,
   DatabaseIcon,
   Loader2Icon,
+  PlusIcon,
   SearchIcon,
+  SparklesIcon,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,20 +24,24 @@ import {
 import { cn } from '@/lib/utils'
 import { BUILDER_SCHEMA_QUERIES } from '../schemaModelQueries'
 import {
+  getModelCategoryLabel,
+  getModelDisplayLabel,
   getSchemaModelId,
   groupRelatedExplorerModels,
   indexExplorerModels,
+  splitRelatedExplorerModels,
 } from './modelExplorer'
+import type { RelatedExplorerModel } from './modelExplorer'
 
-function groupModelsByApp(models: ModelInfoShort[]) {
+function groupModelsByCategory(models: ModelInfoShort[]) {
   const groups = new Map<string, ModelInfoShort[]>()
 
   for (const model of models) {
-    const appName = model.appVerboseName || model.appLabel
-    groups.set(appName, [...(groups.get(appName) ?? []), model])
+    const bucket = getModelCategoryLabel(model)
+    groups.set(bucket, [...(groups.get(bucket) ?? []), model])
   }
 
-  return [...groups.entries()]
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))
 }
 
 interface ModelExplorerDialogProps {
@@ -46,6 +52,104 @@ interface ModelExplorerDialogProps {
   targetLayerLabel: string
   onOpenChange: (open: boolean) => void
   onPickModel: (model: ModelInfoShort) => void
+}
+
+function RelatedModelSection({
+  title,
+  items,
+  addedModelIds,
+  onNavigate,
+  onQuickAdd,
+}: {
+  title: string
+  items: RelatedExplorerModel[]
+  addedModelIds: Set<string>
+  onNavigate: (model: ModelInfoShort) => void
+  onQuickAdd: (model: ModelInfoShort) => void
+}) {
+  const { t } = useTranslation()
+  if (items.length === 0) return null
+
+  return (
+    <section className="mb-5 last:mb-0">
+      <h4 className="mb-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+        {title}
+      </h4>
+      <div className="divide-y divide-border rounded-lg border border-border">
+        {items.map((related) => {
+          const isAlreadyAdded = addedModelIds.has(related.modelId)
+          const label = getModelDisplayLabel(related.model)
+          return (
+            <div
+              key={related.modelId}
+              className="group flex items-start gap-2 px-3 py-2.5 transition-colors hover:bg-accent/40"
+            >
+              <button
+                type="button"
+                className="flex min-w-0 flex-1 items-start gap-3 text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                onClick={() => onNavigate(related.model)}
+              >
+                <DatabaseIcon className="mt-1 size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="text-[13px] font-semibold">{label}</span>
+                    <span className="text-[10.5px] text-muted-foreground">
+                      {getModelCategoryLabel(related.model)}
+                    </span>
+                    {related.hasPreferred ? (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-brand-muted px-1.5 py-0.5 text-[9.5px] font-medium text-brand">
+                        <SparklesIcon className="size-2.5" />
+                        {t('builder.modelExplorer.preferred')}
+                      </span>
+                    ) : null}
+                  </span>
+                  {related.model.description ? (
+                    <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                      {related.model.description}
+                    </span>
+                  ) : null}
+                  <span className="mt-1 flex flex-wrap gap-1">
+                    {related.relations.map((relation) => (
+                      <span
+                        key={`${relation.direction}:${relation.name}:${relation.type}`}
+                        className={cn(
+                          'rounded px-1.5 py-0.5 text-[10px]',
+                          relation.preferred
+                            ? 'bg-brand-muted font-medium text-brand'
+                            : 'bg-muted text-muted-foreground',
+                        )}
+                        title={`${relation.name} (${relation.type})`}
+                      >
+                        {relation.displayLabel || relation.name}
+                      </span>
+                    ))}
+                  </span>
+                </span>
+                <ArrowRightIcon className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+              </button>
+              <Button
+                type="button"
+                variant={isAlreadyAdded ? 'ghost' : 'outline'}
+                size="icon-sm"
+                className="mt-0.5 shrink-0"
+                disabled={isAlreadyAdded}
+                aria-label={t('builder.modelExplorer.quickAdd', {
+                  model: label,
+                })}
+                onClick={() => onQuickAdd(related.model)}
+              >
+                {isAlreadyAdded ? (
+                  <CheckIcon className="size-3.5 text-brand" />
+                ) : (
+                  <PlusIcon className="size-3.5" />
+                )}
+              </Button>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
 }
 
 function ModelExplorerContent({
@@ -65,6 +169,13 @@ function ModelExplorerContent({
         .filter((model): model is ModelInfoShort => model !== undefined),
     [modelIndex, sourceModelIds],
   )
+  const coreModels = useMemo(
+    () => models.filter((model) => model.tier === 'core'),
+    [models],
+  )
+  const hasTieredModels = coreModels.length > 0
+
+  const [showAllModels, setShowAllModels] = useState(false)
   const [activeModelId, setActiveModelId] = useState(
     sourceModels[0] ? getSchemaModelId(sourceModels[0]) : null,
   )
@@ -85,22 +196,34 @@ function ModelExplorerContent({
       ),
     [detailsQuery.data?.relations, modelIndex],
   )
+  const splitRelated = useMemo(
+    () => splitRelatedExplorerModels(relatedModels),
+    [relatedModels],
+  )
   const groupedModels = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase()
+    const basePool =
+      normalizedSearch || showAllModels || !hasTieredModels
+        ? models
+        : coreModels
     const filteredModels = normalizedSearch
-      ? models.filter((model) =>
+      ? basePool.filter((model) =>
           [
+            model.displayName,
             model.verboseName,
             model.modelName,
+            model.category,
+            model.description,
             model.appLabel,
             model.appVerboseName,
           ].some((value) =>
-            value.toLocaleLowerCase().includes(normalizedSearch),
+            value?.toLocaleLowerCase().includes(normalizedSearch),
           ),
         )
-      : models
-    return groupModelsByApp(filteredModels)
-  }, [models, search])
+      : basePool
+    return groupModelsByCategory(filteredModels)
+  }, [models, coreModels, hasTieredModels, showAllModels, search])
+
   const isAdded = activeModel
     ? addedModelIds.has(getSchemaModelId(activeModel))
     : false
@@ -123,6 +246,11 @@ function ModelExplorerContent({
       if (previousModelId) setActiveModelId(previousModelId)
       return current.slice(0, -1)
     })
+  }
+
+  const handleQuickAdd = (model: ModelInfoShort) => {
+    onPickModel(model)
+    onOpenChange(false)
   }
 
   return (
@@ -157,18 +285,50 @@ function ModelExplorerContent({
               className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
           </label>
+          {hasTieredModels && !search.trim() ? (
+            <div className="flex shrink-0 gap-1 border-b border-border bg-muted/30 p-1.5">
+              <button
+                type="button"
+                className={cn(
+                  'flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors',
+                  !showAllModels
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+                onClick={() => setShowAllModels(false)}
+              >
+                {t('builder.modelExplorer.coreModels', {
+                  count: coreModels.length,
+                })}
+              </button>
+              <button
+                type="button"
+                className={cn(
+                  'flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors',
+                  showAllModels
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+                onClick={() => setShowAllModels(true)}
+              >
+                {t('builder.modelExplorer.allModels', {
+                  count: models.length,
+                })}
+              </button>
+            </div>
+          ) : null}
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
             {groupedModels.length === 0 ? (
               <p className="px-3 py-8 text-center text-sm text-muted-foreground">
                 {t('builder.modelExplorer.noSearchResults')}
               </p>
             ) : (
-              groupedModels.map(([appName, appModels]) => (
-                <section key={appName} className="mb-3 last:mb-0">
+              groupedModels.map(([categoryName, categoryModels]) => (
+                <section key={categoryName} className="mb-3 last:mb-0">
                   <h3 className="px-2 py-1 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                    {appName}
+                    {categoryName}
                   </h3>
-                  {appModels.map((model) => {
+                  {categoryModels.map((model) => {
                     const modelId = getSchemaModelId(model)
                     const selected = modelId === activeModelId
                     return (
@@ -184,7 +344,7 @@ function ModelExplorerContent({
                       >
                         <DatabaseIcon className="size-3.5 shrink-0 text-muted-foreground" />
                         <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
-                          {model.verboseName || model.modelName}
+                          {getModelDisplayLabel(model)}
                         </span>
                         {addedModelIds.has(modelId) ? (
                           <CheckIcon className="size-3.5 shrink-0 text-brand" />
@@ -218,7 +378,7 @@ function ModelExplorerContent({
                     )}
                     onClick={() => selectSourceModel(model)}
                   >
-                    {model.verboseName || model.modelName}
+                    {getModelDisplayLabel(model)}
                   </button>
                 )
               })}
@@ -250,10 +410,22 @@ function ModelExplorerContent({
                   <ArrowLeftIcon className="size-4" />
                 </Button>
                 <div className="min-w-0 flex-1">
-                  <h3 className="truncate text-base font-semibold">
-                    {activeModel.verboseName || activeModel.modelName}
-                  </h3>
-                  <p className="truncate font-mono text-[11px] text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="truncate text-base font-semibold">
+                      {getModelDisplayLabel(activeModel)}
+                    </h3>
+                    {activeModel.category ? (
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        {activeModel.category}
+                      </span>
+                    ) : null}
+                  </div>
+                  {activeModel.description ? (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {activeModel.description}
+                    </p>
+                  ) : null}
+                  <p className="mt-0.5 truncate font-mono text-[10.5px] text-muted-foreground/80">
                     {getSchemaModelId(activeModel)}
                   </p>
                 </div>
@@ -262,10 +434,7 @@ function ModelExplorerContent({
                   type="button"
                   disabled={isAdded}
                   className="shrink-0"
-                  onClick={() => {
-                    onPickModel(activeModel)
-                    onOpenChange(false)
-                  }}
+                  onClick={() => handleQuickAdd(activeModel)}
                 >
                   {isAdded ? <CheckIcon className="size-3.5" /> : null}
                   {isAdded
@@ -280,9 +449,6 @@ function ModelExplorerContent({
                 className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
                 aria-live="polite"
               >
-                <h4 className="mb-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                  {t('builder.modelExplorer.directRelations')}
-                </h4>
                 {detailsQuery.isFetching ? (
                   <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
                     <Loader2Icon className="size-4 animate-spin" />
@@ -297,45 +463,22 @@ function ModelExplorerContent({
                     {t('builder.modelExplorer.noRelations')}
                   </p>
                 ) : (
-                  <div className="divide-y divide-border">
-                    {relatedModels.map((related) => (
-                      <button
-                        key={related.modelId}
-                        type="button"
-                        className="group flex w-full items-start gap-3 px-1 py-3 text-left hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                        onClick={() => navigateToModel(related.model)}
-                      >
-                        <DatabaseIcon className="mt-1 size-4 shrink-0 text-muted-foreground" />
-                        <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-baseline gap-x-2">
-                            <span className="text-[13px] font-semibold">
-                              {related.model.verboseName ||
-                                related.model.modelName}
-                            </span>
-                            <span className="text-[10.5px] text-muted-foreground">
-                              {related.model.appVerboseName ||
-                                related.model.appLabel}
-                            </span>
-                          </span>
-                          <span className="mt-1 flex flex-wrap gap-1">
-                            {related.relations.map((relation) => (
-                              <span
-                                key={`${relation.direction}:${relation.name}:${relation.type}`}
-                                className="rounded bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground"
-                              >
-                                {relation.name} ·{' '}
-                                {t(
-                                  `builder.modelExplorer.${relation.direction}`,
-                                )}{' '}
-                                · {relation.type}
-                              </span>
-                            ))}
-                          </span>
-                        </span>
-                        <ArrowRightIcon className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-                      </button>
-                    ))}
-                  </div>
+                  <>
+                    <RelatedModelSection
+                      title={t('builder.modelExplorer.containsRelations')}
+                      items={splitRelated.contains}
+                      addedModelIds={addedModelIds}
+                      onNavigate={navigateToModel}
+                      onQuickAdd={handleQuickAdd}
+                    />
+                    <RelatedModelSection
+                      title={t('builder.modelExplorer.referenceRelations')}
+                      items={splitRelated.references}
+                      addedModelIds={addedModelIds}
+                      onNavigate={navigateToModel}
+                      onQuickAdd={handleQuickAdd}
+                    />
+                  </>
                 )}
               </div>
             </>

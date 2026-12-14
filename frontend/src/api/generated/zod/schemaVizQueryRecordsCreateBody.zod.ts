@@ -7,25 +7,30 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizQueryRecordsCreateBodyAppLabelMin = 1;
 export const schemaVizQueryRecordsCreateBodyAppLabelMax = 100;
 
+export const schemaVizQueryRecordsCreateBodyModelNameMin = 1;
 export const schemaVizQueryRecordsCreateBodyModelNameMax = 100;
 
 export const schemaVizQueryRecordsCreateBodySearchMax = 200;
 
+export const schemaVizQueryRecordsCreateBodySelectFieldsItemMin = 1;
 
 export const schemaVizQueryRecordsCreateBodyPageDefault = 1;
+export const schemaVizQueryRecordsCreateBodyPageMin = 1;
 
+export const schemaVizQueryRecordsCreateBodyPageSizeMin = 1;
 
 
 export const SchemaVizQueryRecordsCreateBody = zod.object({
-  "appLabel": zod.string().min(1).max(schemaVizQueryRecordsCreateBodyAppLabelMax),
-  "modelName": zod.string().min(1).max(schemaVizQueryRecordsCreateBodyModelNameMax),
+  "appLabel": zod.string().min(schemaVizQueryRecordsCreateBodyAppLabelMin).max(schemaVizQueryRecordsCreateBodyAppLabelMax),
+  "modelName": zod.string().min(schemaVizQueryRecordsCreateBodyModelNameMin).max(schemaVizQueryRecordsCreateBodyModelNameMax),
   "search": zod.string().max(schemaVizQueryRecordsCreateBodySearchMax).optional(),
-  "selectFields": zod.array(zod.string().min(1)).optional(),
+  "selectFields": zod.array(zod.string().min(schemaVizQueryRecordsCreateBodySelectFieldsItemMin)).optional(),
   "filterFields": zod.unknown().optional(),
-  "page": zod.int().min(1).default(schemaVizQueryRecordsCreateBodyPageDefault),
-  "pageSize": zod.int().min(1).optional()
+  "page": zod.int().min(schemaVizQueryRecordsCreateBodyPageMin).default(schemaVizQueryRecordsCreateBodyPageDefault),
+  "pageSize": zod.int().min(schemaVizQueryRecordsCreateBodyPageSizeMin).optional()
 })
 
 export type SchemaVizQueryRecordsCreateBody = zod.input<typeof SchemaVizQueryRecordsCreateBody>;

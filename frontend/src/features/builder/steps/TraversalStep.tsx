@@ -22,6 +22,10 @@ import {
   CommandList,
 } from '@/components/ui/command'
 import type { BuilderDocumentActions } from '../builderWorkbench'
+import {
+  getModelCategoryLabel,
+  getModelDisplayLabel,
+} from '../model-selection/modelExplorer'
 import { BUILDER_SCHEMA_QUERIES } from '../schemaModelQueries'
 import type {
   RecipeLayer,
@@ -101,6 +105,61 @@ function routeLabel(route: Pick<TraversalRouteStep, 'viaField'>[]) {
   return route.map((s) => s.viaField).join(' → ')
 }
 
+function buildModelNameMap(allModels: ModelInfoShort[]): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const m of allModels) {
+    map.set(
+      `${m.appLabel}.${m.modelName}`.toLowerCase(),
+      getModelDisplayLabel(m),
+    )
+  }
+  return map
+}
+
+function resolveModelLabel(
+  modelId: string,
+  nameMap: ReadonlyMap<string, string>,
+): string {
+  return (
+    nameMap.get(modelId.toLowerCase()) ??
+    modelId.split('.').pop() ??
+    modelId
+  )
+}
+
+/** Renders a human-readable model-pill path chain instead of raw ORM field names. */
+function RouteChainView({
+  steps,
+  modelNames,
+}: {
+  steps: Pick<TraversalRouteStep, 'fromModel' | 'toModel' | 'viaField'>[]
+  modelNames: ReadonlyMap<string, string>
+}) {
+  if (steps.length === 0) return null
+  const firstFrom = steps[0]!.fromModel
+
+  return (
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-[11px]">
+      <span className="rounded bg-muted px-1.5 py-0.5 font-medium text-foreground">
+        {resolveModelLabel(firstFrom, modelNames)}
+      </span>
+      {steps.map((step, idx) => (
+        <span
+          key={`${step.fromModel}:${step.viaField}:${step.toModel}:${idx}`}
+          className="inline-flex items-center gap-1"
+        >
+          <span className="font-mono text-[10px] text-muted-foreground">
+            —{step.viaField}→
+          </span>
+          <span className="rounded bg-muted px-1.5 py-0.5 font-medium text-foreground">
+            {resolveModelLabel(step.toModel, modelNames)}
+          </span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Group routes by hop count for the command palette
 // ---------------------------------------------------------------------------
@@ -139,16 +198,10 @@ function WaypointChips({
 }) {
   const { t } = useTranslation()
 
-  const waypointLabels = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const m of allModels) {
-      map.set(
-        `${m.appLabel}.${m.modelName}`,
-        m.verboseName || m.modelName,
-      )
-    }
-    return map
-  }, [allModels])
+  const waypointLabels = useMemo(
+    () => buildModelNameMap(allModels),
+    [allModels],
+  )
 
   return (
     <div className="flex flex-wrap items-center gap-1">
@@ -159,7 +212,7 @@ function WaypointChips({
         >
           <MapPin className="size-3 text-muted-foreground" />
           <span className="max-w-[120px] truncate font-mono">
-            {waypointLabels.get(wp) ?? wp}
+            {waypointLabels.get(wp.toLowerCase()) ?? wp}
           </span>
           <button
             type="button"
@@ -213,8 +266,8 @@ function WaypointPickerDialog({
     for (const model of allModels) {
       const modelId = `${model.appLabel}.${model.modelName}`
       if (excludeModelIds.has(modelId)) continue
-      const appName = model.appVerboseName || model.appLabel
-      groups.set(appName, [...(groups.get(appName) ?? []), model])
+      const category = getModelCategoryLabel(model)
+      groups.set(category, [...(groups.get(category) ?? []), model])
     }
     return [...groups.entries()]
   }, [allModels, excludeModelIds])
@@ -252,7 +305,7 @@ function WaypointPickerDialog({
                     <MapPin className="size-4" />
                   )}
                   <span className="min-w-0 flex-1 truncate">
-                    {model.verboseName || model.modelName}
+                    {getModelDisplayLabel(model)}
                   </span>
                   <span className="font-mono text-[10.5px] text-muted-foreground">
                     {model.modelName}
@@ -275,6 +328,7 @@ function RoutePickerDialog({
   open,
   onOpenChange,
   pair,
+  allModels,
   routes,
   isLoading,
   isError,
@@ -284,6 +338,7 @@ function RoutePickerDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   pair: ModelPair
+  allModels: ModelInfoShort[]
   routes: SchemaRoute[] | undefined
   isLoading: boolean
   isError: boolean
@@ -291,6 +346,7 @@ function RoutePickerDialog({
   onSelectRoute: (routeIndex: number) => void
 }) {
   const { t } = useTranslation()
+  const modelNames = useMemo(() => buildModelNameMap(allModels), [allModels])
   const grouped = useMemo(
     () => (routes ? groupRoutesByHops(routes) : null),
     [routes],
@@ -345,10 +401,11 @@ function RoutePickerDialog({
                         onOpenChange(false)
                       }}
                     >
-                      <Route className="size-4" />
-                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
-                        {label}
-                      </span>
+                      <Route className="size-4 shrink-0" />
+                      <RouteChainView
+                        steps={schemaRoute.route}
+                        modelNames={modelNames}
+                      />
                       {isSelected && (
                         <Check className="size-4 shrink-0 text-brand" />
                       )}
@@ -376,10 +433,11 @@ function RoutePickerDialog({
                         onOpenChange(false)
                       }}
                     >
-                      <Route className="size-4" />
-                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
-                        {label}
-                      </span>
+                      <Route className="size-4 shrink-0" />
+                      <RouteChainView
+                        steps={schemaRoute.route}
+                        modelNames={modelNames}
+                      />
                       <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">
                         2 hops
                       </span>
@@ -410,10 +468,11 @@ function RoutePickerDialog({
                         onOpenChange(false)
                       }}
                     >
-                      <Route className="size-4" />
-                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
-                        {label}
-                      </span>
+                      <Route className="size-4 shrink-0" />
+                      <RouteChainView
+                        steps={schemaRoute.route}
+                        modelNames={modelNames}
+                      />
                       <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">
                         3 hops
                       </span>
@@ -445,10 +504,11 @@ function RoutePickerDialog({
                         onOpenChange(false)
                       }}
                     >
-                      <Route className="size-4" />
-                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
-                        {label}
-                      </span>
+                      <Route className="size-4 shrink-0" />
+                      <RouteChainView
+                        steps={schemaRoute.route}
+                        modelNames={modelNames}
+                      />
                       <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">
                         {hops} hops
                       </span>
@@ -544,6 +604,24 @@ function ModelPairCard({
     [waypoints, onWaypointsChange],
   )
 
+  const modelNames = useMemo(() => buildModelNameMap(allModels), [allModels])
+
+  // Find the selected route's steps (or fall back to existingEdge.routeSteps)
+  const selectedRouteSteps = useMemo(() => {
+    if (!existingEdge) return null
+    if (routes) {
+      for (let i = 0; i < routes.length; i++) {
+        const candidateId = edgeIdForRoute(pair.pairKey, i)
+        if (existingEdge.id === candidateId) {
+          return routes[i]!.route
+        }
+      }
+    }
+    return existingEdge.routeSteps && existingEdge.routeSteps.length > 0
+      ? existingEdge.routeSteps
+      : null
+  }, [existingEdge, routes, pair.pairKey])
+
   // Find the selected route's full label
   const selectedRouteLabel = useMemo(() => {
     if (!existingEdge || !routes) return null
@@ -594,9 +672,16 @@ function ModelPairCard({
           <div className="flex items-center gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-brand/40 bg-brand-muted px-3 py-2">
               <Route className="size-3.5 shrink-0 text-brand" />
-              <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
-                {selectedRouteLabel}
-              </span>
+              {selectedRouteSteps ? (
+                <RouteChainView
+                  steps={selectedRouteSteps}
+                  modelNames={modelNames}
+                />
+              ) : (
+                <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
+                  {selectedRouteLabel}
+                </span>
+              )}
               {existingEdge?.auto && (
                 <span className="shrink-0 rounded-full bg-brand/10 px-1.5 py-0.5 font-mono text-[9px] text-brand">
                   {t('builder.traversal.autoBadge')}
@@ -639,6 +724,7 @@ function ModelPairCard({
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         pair={pair}
+        allModels={allModels}
         routes={routes}
         isLoading={query.isLoading}
         isError={query.isError}

@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const LayoutAlgorithmEnum = zod.enum(['Layered', 'Tree', 'Force', 'Radial']).describe('\* `Layered` - Layered\n\* `Tree` - Tree\n\* `Force` - Force\n\* `Radial` - Radial')
+export const LayoutAlgorithmEnum = zod.enum(['Layered', 'Tree', 'Force', 'Radial']).describe('* `Layered` - Layered\n* `Tree` - Tree\n* `Force` - Force\n* `Radial` - Radial')
 
 export type LayoutAlgorithmEnum = zod.input<typeof LayoutAlgorithmEnum>;
 export type LayoutAlgorithmEnumOutput = zod.output<typeof LayoutAlgorithmEnum>;

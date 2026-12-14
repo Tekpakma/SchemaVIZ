@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const ForcedModelStatusEnum = zod.enum(['unused', 'missing', 'ok', 'incompatible', 'inaccessible', 'stale']).describe('\* `unused` - Unused\n\* `missing` - Missing\n\* `ok` - OK\n\* `incompatible` - Incompatible\n\* `inaccessible` - Inaccessible\n\* `stale` - Stale')
+export const ForcedModelStatusEnum = zod.enum(['unused', 'missing', 'ok', 'incompatible', 'inaccessible', 'stale']).describe('* `unused` - Unused\n* `missing` - Missing\n* `ok` - OK\n* `incompatible` - Incompatible\n* `inaccessible` - Inaccessible\n* `stale` - Stale')
 
 export type ForcedModelStatusEnum = zod.input<typeof ForcedModelStatusEnum>;
 export type ForcedModelStatusEnumOutput = zod.output<typeof ForcedModelStatusEnum>;

@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const GenerationTemplateWriteScopeEnum = zod.enum(['owner', 'global']).describe('\* `owner` - Owner\n\* `global` - Global')
+export const GenerationTemplateWriteScopeEnum = zod.enum(['owner', 'global']).describe('* `owner` - Owner\n* `global` - Global')
 
 export type GenerationTemplateWriteScopeEnum = zod.input<typeof GenerationTemplateWriteScopeEnum>;
 export type GenerationTemplateWriteScopeEnumOutput = zod.output<typeof GenerationTemplateWriteScopeEnum>;

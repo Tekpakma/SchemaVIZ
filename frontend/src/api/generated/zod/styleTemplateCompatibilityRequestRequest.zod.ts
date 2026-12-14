@@ -7,12 +7,14 @@
  */
 import * as zod from 'zod';
 
+export const styleTemplateCompatibilityRequestRequestRequiredFieldsItemMin = 1;
 
+export const styleTemplateCompatibilityRequestRequestTargetModelMin = 1;
 
 export const styleTemplateCompatibilityRequestRequestIsModelExclusiveDefault = false;
 export const StyleTemplateCompatibilityRequestRequest = zod.object({
-  "requiredFields": zod.array(zod.string().min(1)).optional(),
-  "targetModel": zod.string().min(1).nullish(),
+  "requiredFields": zod.array(zod.string().min(styleTemplateCompatibilityRequestRequestRequiredFieldsItemMin)).optional(),
+  "targetModel": zod.string().min(styleTemplateCompatibilityRequestRequestTargetModelMin).nullish(),
   "isModelExclusive": zod.boolean().default(styleTemplateCompatibilityRequestRequestIsModelExclusiveDefault)
 })
 

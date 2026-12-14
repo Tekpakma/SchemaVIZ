@@ -8,7 +8,7 @@
 import * as zod from 'zod';
 
 export const SchemaVizDrawingsImportCreateBody = zod.object({
-  "file": zod.instanceof(File)
+  "file": zod.instanceof(Blob)
 })
 
 export type SchemaVizDrawingsImportCreateBody = zod.input<typeof SchemaVizDrawingsImportCreateBody>;

@@ -15,7 +15,9 @@ export const RelationInfo = zod.object({
   "helpText": zod.string().nullish(),
   "verboseName": zod.string().nullish(),
   "onDelete": zod.string().nullish(),
-  "reverse": zod.boolean().optional()
+  "reverse": zod.boolean().optional(),
+  "displayLabel": zod.string().nullish(),
+  "preferred": zod.boolean().optional()
 })
 
 export type RelationInfo = zod.input<typeof RelationInfo>;

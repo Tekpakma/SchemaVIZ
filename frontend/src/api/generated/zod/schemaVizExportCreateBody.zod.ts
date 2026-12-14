@@ -10,6 +10,7 @@ import * as zod from 'zod';
 export const schemaVizExportCreateBodyExportFormatDefault = `svg`;
 export const schemaVizExportCreateBodyModeDefault = `fit`;
 export const schemaVizExportCreateBodyFileNameDefault = `export`;
+export const schemaVizExportCreateBodyFileNameMin = 1;
 export const schemaVizExportCreateBodyFileNameMax = 200;
 
 export const schemaVizExportCreateBodyScaleFactorDefault = 1;
@@ -17,20 +18,21 @@ export const schemaVizExportCreateBodyScaleFactorMin = 0.25;
 export const schemaVizExportCreateBodyScaleFactorMax = 4;
 
 export const schemaVizExportCreateBodyBackgroundDefault = `#ffffff`;
+export const schemaVizExportCreateBodyBackgroundMin = 1;
 export const schemaVizExportCreateBodyBackgroundMax = 20;
 
 
 export const SchemaVizExportCreateBody = zod.object({
   "reactFlowState": zod.unknown().describe('Full React Flow state with nodes, edges, and viewport.'),
   "lexicalState": zod.unknown().optional().describe('Lexical editor state keyed by node ID.'),
-  "exportFormat": zod.enum(['svg', 'drawio']).describe('\* `svg` - SVG\n\* `drawio` - Draw.io').default(schemaVizExportCreateBodyExportFormatDefault).describe('Export format: svg or drawio.\n\n\* `svg` - SVG\n\* `drawio` - Draw.io'),
-  "mode": zod.enum(['fit', 'current']).describe('\* `fit` - Fit\n\* `current` - Current').default(schemaVizExportCreateBodyModeDefault).describe('SVG render mode. \'fit\' fits all nodes; \'current\' uses provided viewport.\n\n\* `fit` - Fit\n\* `current` - Current'),
+  "exportFormat": zod.enum(['svg', 'drawio']).describe('* `svg` - SVG\n* `drawio` - Draw.io').default(schemaVizExportCreateBodyExportFormatDefault).describe('Export format: svg or drawio.\n\n* `svg` - SVG\n* `drawio` - Draw.io'),
+  "mode": zod.enum(['fit', 'current']).describe('* `fit` - Fit\n* `current` - Current').default(schemaVizExportCreateBodyModeDefault).describe('SVG render mode. \'fit\' fits all nodes; \'current\' uses provided viewport.\n\n* `fit` - Fit\n* `current` - Current'),
   "width": zod.int().nullish(),
   "height": zod.int().nullish(),
-  "fileName": zod.string().min(1).max(schemaVizExportCreateBodyFileNameMax).default(schemaVizExportCreateBodyFileNameDefault).describe('Base file name for the Content-Disposition header.'),
+  "fileName": zod.string().min(schemaVizExportCreateBodyFileNameMin).max(schemaVizExportCreateBodyFileNameMax).default(schemaVizExportCreateBodyFileNameDefault).describe('Base file name for the Content-Disposition header.'),
   "scaleFactor": zod.number().min(schemaVizExportCreateBodyScaleFactorMin).max(schemaVizExportCreateBodyScaleFactorMax).default(schemaVizExportCreateBodyScaleFactorDefault).describe('Content scale multiplier. 1.0=fit, >1 zoom in, <1 zoom out.'),
-  "background": zod.string().min(1).max(schemaVizExportCreateBodyBackgroundMax).default(schemaVizExportCreateBodyBackgroundDefault).describe('Export background color: hex (#rrggbb) or \'transparent\'.')
-}).describe('Request body for stateless SVG\/DrawIO export without a saved Drawing.')
+  "background": zod.string().min(schemaVizExportCreateBodyBackgroundMin).max(schemaVizExportCreateBodyBackgroundMax).default(schemaVizExportCreateBodyBackgroundDefault).describe('Export background color: hex (#rrggbb) or \'transparent\'.')
+}).describe('Request body for stateless SVG/DrawIO export without a saved Drawing.')
 
 export type SchemaVizExportCreateBody = zod.input<typeof SchemaVizExportCreateBody>;
 export type SchemaVizExportCreateBodyOutput = zod.output<typeof SchemaVizExportCreateBody>;

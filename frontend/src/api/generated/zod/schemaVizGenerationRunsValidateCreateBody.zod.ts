@@ -7,28 +7,32 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizGenerationRunsValidateCreateBodyRootModelMin = 1;
 
+export const schemaVizGenerationRunsValidateCreateBodyInlineDefinitionRootStepIdMin = 1;
 
+export const schemaVizGenerationRunsValidateCreateBodyInlineDefinitionStepsByIdIdMin = 1;
 
+export const schemaVizGenerationRunsValidateCreateBodyInlineDefinitionStepsByIdChildIdsItemMin = 1;
 
 export const schemaVizGenerationRunsValidateCreateBodyInlineDefinitionStepsByIdVisibilityDefault = `visible`;
 export const schemaVizGenerationRunsValidateCreateBodyInlineDefinitionStepsByIdGroupModeDefault = `none`;
 export const SchemaVizGenerationRunsValidateCreateBody = zod.object({
-  "rootModel": zod.string().min(1),
+  "rootModel": zod.string().min(schemaVizGenerationRunsValidateCreateBodyRootModelMin),
   "inlineDefinition": zod.object({
-  "rootStepId": zod.string().min(1),
+  "rootStepId": zod.string().min(schemaVizGenerationRunsValidateCreateBodyInlineDefinitionRootStepIdMin),
   "stepsById": zod.record(zod.string(), zod.object({
-  "id": zod.string().min(1).optional(),
+  "id": zod.string().min(schemaVizGenerationRunsValidateCreateBodyInlineDefinitionStepsByIdIdMin).optional(),
   "parentId": zod.string().nullish(),
-  "childIds": zod.array(zod.string().min(1)).optional(),
+  "childIds": zod.array(zod.string().min(schemaVizGenerationRunsValidateCreateBodyInlineDefinitionStepsByIdChildIdsItemMin)).optional(),
   "relationship": zod.string().nullish(),
   "resolvedModelId": zod.string().optional(),
-  "visibility": zod.enum(['visible', 'hidden']).describe('\* `visible` - visible\n\* `hidden` - hidden').default(schemaVizGenerationRunsValidateCreateBodyInlineDefinitionStepsByIdVisibilityDefault),
-  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('\* `none` - none\n\* `group` - group\n\* `breakout` - breakout\n\* `reference` - reference').default(schemaVizGenerationRunsValidateCreateBodyInlineDefinitionStepsByIdGroupModeDefault),
+  "visibility": zod.enum(['visible', 'hidden']).describe('* `visible` - visible\n* `hidden` - hidden').default(schemaVizGenerationRunsValidateCreateBodyInlineDefinitionStepsByIdVisibilityDefault),
+  "groupMode": zod.enum(['none', 'group', 'breakout', 'reference']).describe('* `none` - none\n* `group` - group\n* `breakout` - breakout\n* `reference` - reference').default(schemaVizGenerationRunsValidateCreateBodyInlineDefinitionStepsByIdGroupModeDefault),
   "styleTemplateId": zod.string().nullish(),
   "groupTemplateId": zod.string().nullish(),
   "label": zod.string().nullish(),
-  "filter": zod.unknown().nullish()
+  "filter": zod.unknown().optional()
 }))
 })
 }).describe('Request body for the dry-run validation endpoint.\n\nIntentionally accepts the raw payload without rejecting it: every problem is\nreported through :class:`GenerationValidateResponseSerializer` instead of an\nHTTP 400, so callers (in particular AI agents) get a machine-readable list of\nissues they can act on.')

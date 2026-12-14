@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const TourProgressStatusEnum = zod.enum(['not_started', 'in_progress', 'completed']).describe('\* `not_started` - Not Started\n\* `in_progress` - In Progress\n\* `completed` - Completed')
+export const TourProgressStatusEnum = zod.enum(['not_started', 'in_progress', 'completed']).describe('* `not_started` - Not Started\n* `in_progress` - In Progress\n* `completed` - Completed')
 
 export type TourProgressStatusEnum = zod.input<typeof TourProgressStatusEnum>;
 export type TourProgressStatusEnumOutput = zod.output<typeof TourProgressStatusEnum>;

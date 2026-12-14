@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const QLabRegistryEntryStatusEnum = zod.enum(['enabled', 'disabled', 'submitted']).describe('\* `enabled` - Enabled\n\* `disabled` - Disabled\n\* `submitted` - Submitted')
+export const QLabRegistryEntryStatusEnum = zod.enum(['enabled', 'disabled', 'submitted']).describe('* `enabled` - Enabled\n* `disabled` - Disabled\n* `submitted` - Submitted')
 
 export type QLabRegistryEntryStatusEnum = zod.input<typeof QLabRegistryEntryStatusEnum>;
 export type QLabRegistryEntryStatusEnumOutput = zod.output<typeof QLabRegistryEntryStatusEnum>;

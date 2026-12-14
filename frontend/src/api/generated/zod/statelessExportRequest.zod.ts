@@ -10,6 +10,7 @@ import * as zod from 'zod';
 export const statelessExportRequestExportFormatDefault = `svg`;
 export const statelessExportRequestModeDefault = `fit`;
 export const statelessExportRequestFileNameDefault = `export`;
+export const statelessExportRequestFileNameMin = 1;
 export const statelessExportRequestFileNameMax = 200;
 
 export const statelessExportRequestScaleFactorDefault = 1;
@@ -17,20 +18,21 @@ export const statelessExportRequestScaleFactorMin = 0.25;
 export const statelessExportRequestScaleFactorMax = 4;
 
 export const statelessExportRequestBackgroundDefault = `#ffffff`;
+export const statelessExportRequestBackgroundMin = 1;
 export const statelessExportRequestBackgroundMax = 20;
 
 
 export const StatelessExportRequest = zod.object({
   "reactFlowState": zod.unknown().describe('Full React Flow state with nodes, edges, and viewport.'),
   "lexicalState": zod.unknown().optional().describe('Lexical editor state keyed by node ID.'),
-  "exportFormat": zod.enum(['svg', 'drawio']).describe('\* `svg` - SVG\n\* `drawio` - Draw.io').default(statelessExportRequestExportFormatDefault).describe('Export format: svg or drawio.\n\n\* `svg` - SVG\n\* `drawio` - Draw.io'),
-  "mode": zod.enum(['fit', 'current']).describe('\* `fit` - Fit\n\* `current` - Current').default(statelessExportRequestModeDefault).describe('SVG render mode. \'fit\' fits all nodes; \'current\' uses provided viewport.\n\n\* `fit` - Fit\n\* `current` - Current'),
+  "exportFormat": zod.enum(['svg', 'drawio']).describe('* `svg` - SVG\n* `drawio` - Draw.io').default(statelessExportRequestExportFormatDefault).describe('Export format: svg or drawio.\n\n* `svg` - SVG\n* `drawio` - Draw.io'),
+  "mode": zod.enum(['fit', 'current']).describe('* `fit` - Fit\n* `current` - Current').default(statelessExportRequestModeDefault).describe('SVG render mode. \'fit\' fits all nodes; \'current\' uses provided viewport.\n\n* `fit` - Fit\n* `current` - Current'),
   "width": zod.int().nullish(),
   "height": zod.int().nullish(),
-  "fileName": zod.string().min(1).max(statelessExportRequestFileNameMax).default(statelessExportRequestFileNameDefault).describe('Base file name for the Content-Disposition header.'),
+  "fileName": zod.string().min(statelessExportRequestFileNameMin).max(statelessExportRequestFileNameMax).default(statelessExportRequestFileNameDefault).describe('Base file name for the Content-Disposition header.'),
   "scaleFactor": zod.number().min(statelessExportRequestScaleFactorMin).max(statelessExportRequestScaleFactorMax).default(statelessExportRequestScaleFactorDefault).describe('Content scale multiplier. 1.0=fit, >1 zoom in, <1 zoom out.'),
-  "background": zod.string().min(1).max(statelessExportRequestBackgroundMax).default(statelessExportRequestBackgroundDefault).describe('Export background color: hex (#rrggbb) or \'transparent\'.')
-}).describe('Request body for stateless SVG\/DrawIO export without a saved Drawing.')
+  "background": zod.string().min(statelessExportRequestBackgroundMin).max(statelessExportRequestBackgroundMax).default(statelessExportRequestBackgroundDefault).describe('Export background color: hex (#rrggbb) or \'transparent\'.')
+}).describe('Request body for stateless SVG/DrawIO export without a saved Drawing.')
 
 export type StatelessExportRequest = zod.input<typeof StatelessExportRequest>;
 export type StatelessExportRequestOutput = zod.output<typeof StatelessExportRequest>;

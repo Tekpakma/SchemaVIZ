@@ -7,12 +7,13 @@
  */
 import * as zod from 'zod';
 
+export const patchedDrawingRequestTitleMin = 1;
 export const patchedDrawingRequestTitleMax = 200;
 
 
 export const PatchedDrawingRequest = zod.object({
   "id": zod.uuid().optional(),
-  "title": zod.string().min(1).max(patchedDrawingRequestTitleMax).optional(),
+  "title": zod.string().min(patchedDrawingRequestTitleMin).max(patchedDrawingRequestTitleMax).optional(),
   "description": zod.string().optional(),
   "reactFlowState": zod.unknown().optional(),
   "lexicalState": zod.unknown().optional()

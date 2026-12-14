@@ -7,29 +7,36 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizRouteListParamsEndModelMin = 1;
 
 export const schemaVizRouteListParamsExcludeDefault = ``;
+export const schemaVizRouteListParamsExcludeMin = 1;
 
 export const schemaVizRouteListParamsLimitDefault = 5;
+export const schemaVizRouteListParamsLimitMin = 1;
 export const schemaVizRouteListParamsLimitMax = 20;
 
 export const schemaVizRouteListParamsMaxDepthDefault = 12;
+export const schemaVizRouteListParamsMaxDepthMin = 1;
 export const schemaVizRouteListParamsMaxDepthMax = 50;
 
 export const schemaVizRouteListParamsPreferredDefault = ``;
+export const schemaVizRouteListParamsPreferredMin = 1;
 
+export const schemaVizRouteListParamsStartModelMin = 1;
 
 export const schemaVizRouteListParamsWaypointsDefault = ``;
+export const schemaVizRouteListParamsWaypointsMin = 1;
 
 
 export const SchemaVizRouteListParams = zod.object({
-  "endModel": zod.string().min(1),
-  "exclude": zod.string().min(1).default(schemaVizRouteListParamsExcludeDefault),
-  "limit": zod.int().min(1).max(schemaVizRouteListParamsLimitMax).default(schemaVizRouteListParamsLimitDefault),
-  "maxDepth": zod.int().min(1).max(schemaVizRouteListParamsMaxDepthMax).default(schemaVizRouteListParamsMaxDepthDefault),
-  "preferred": zod.string().min(1).default(schemaVizRouteListParamsPreferredDefault),
-  "startModel": zod.string().min(1),
-  "waypoints": zod.string().min(1).default(schemaVizRouteListParamsWaypointsDefault)
+  "endModel": zod.string().min(schemaVizRouteListParamsEndModelMin),
+  "exclude": zod.string().min(schemaVizRouteListParamsExcludeMin).default(schemaVizRouteListParamsExcludeDefault),
+  "limit": zod.int().min(schemaVizRouteListParamsLimitMin).max(schemaVizRouteListParamsLimitMax).default(schemaVizRouteListParamsLimitDefault),
+  "maxDepth": zod.int().min(schemaVizRouteListParamsMaxDepthMin).max(schemaVizRouteListParamsMaxDepthMax).default(schemaVizRouteListParamsMaxDepthDefault),
+  "preferred": zod.string().min(schemaVizRouteListParamsPreferredMin).default(schemaVizRouteListParamsPreferredDefault),
+  "startModel": zod.string().min(schemaVizRouteListParamsStartModelMin),
+  "waypoints": zod.string().min(schemaVizRouteListParamsWaypointsMin).default(schemaVizRouteListParamsWaypointsDefault)
 })
 
 export type SchemaVizRouteListParams = zod.input<typeof SchemaVizRouteListParams>;

@@ -7,11 +7,12 @@
  */
 import * as zod from 'zod';
 
+export const qLabRegistryEntryRequestModelRefMin = 1;
 
 
 export const QLabRegistryEntryRequest = zod.object({
-  "modelRef": zod.string().min(1).optional(),
-  "status": zod.enum(['enabled', 'disabled', 'submitted']).optional().describe('\* `enabled` - Enabled\n\* `disabled` - Disabled\n\* `submitted` - Submitted'),
+  "modelRef": zod.string().min(qLabRegistryEntryRequestModelRefMin).optional(),
+  "status": zod.enum(['enabled', 'disabled', 'submitted']).optional().describe('* `enabled` - Enabled\n* `disabled` - Disabled\n* `submitted` - Submitted'),
   "isRestricted": zod.boolean().optional(),
   "allowedGroupIds": zod.array(zod.int()).optional()
 })

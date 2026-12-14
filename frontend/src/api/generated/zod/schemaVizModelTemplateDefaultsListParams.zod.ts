@@ -7,10 +7,11 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizModelTemplateDefaultsListParamsModelRefMin = 1;
 
 
 export const SchemaVizModelTemplateDefaultsListParams = zod.object({
-  "modelRef": zod.string().min(1).optional()
+  "modelRef": zod.string().min(schemaVizModelTemplateDefaultsListParamsModelRefMin).optional()
 })
 
 export type SchemaVizModelTemplateDefaultsListParams = zod.input<typeof SchemaVizModelTemplateDefaultsListParams>;

@@ -7,11 +7,12 @@
  */
 import * as zod from 'zod';
 
+export const patchedModelTemplateDefaultRequestModelRefMin = 1;
 
 
 export const PatchedModelTemplateDefaultRequest = zod.object({
   "id": zod.uuid().optional(),
-  "modelRef": zod.string().min(1).optional(),
+  "modelRef": zod.string().min(patchedModelTemplateDefaultRequestModelRefMin).optional(),
   "styleTemplateId": zod.uuid().optional()
 })
 

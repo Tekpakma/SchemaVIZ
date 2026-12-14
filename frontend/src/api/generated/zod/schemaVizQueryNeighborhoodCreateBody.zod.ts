@@ -7,16 +7,19 @@
  */
 import * as zod from 'zod';
 
+export const schemaVizQueryNeighborhoodCreateBodyAppLabelMin = 1;
 export const schemaVizQueryNeighborhoodCreateBodyAppLabelMax = 100;
 
+export const schemaVizQueryNeighborhoodCreateBodyModelNameMin = 1;
 export const schemaVizQueryNeighborhoodCreateBodyModelNameMax = 100;
 
+export const schemaVizQueryNeighborhoodCreateBodyNodePksItemMin = 1;
 
 
 export const SchemaVizQueryNeighborhoodCreateBody = zod.object({
-  "appLabel": zod.string().min(1).max(schemaVizQueryNeighborhoodCreateBodyAppLabelMax),
-  "modelName": zod.string().min(1).max(schemaVizQueryNeighborhoodCreateBodyModelNameMax),
-  "nodePks": zod.array(zod.string().min(1))
+  "appLabel": zod.string().min(schemaVizQueryNeighborhoodCreateBodyAppLabelMin).max(schemaVizQueryNeighborhoodCreateBodyAppLabelMax),
+  "modelName": zod.string().min(schemaVizQueryNeighborhoodCreateBodyModelNameMin).max(schemaVizQueryNeighborhoodCreateBodyModelNameMax),
+  "nodePks": zod.array(zod.string().min(schemaVizQueryNeighborhoodCreateBodyNodePksItemMin))
 })
 
 export type SchemaVizQueryNeighborhoodCreateBody = zod.input<typeof SchemaVizQueryNeighborhoodCreateBody>;

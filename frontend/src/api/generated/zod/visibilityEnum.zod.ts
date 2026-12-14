@@ -7,7 +7,7 @@
  */
 import * as zod from 'zod';
 
-export const VisibilityEnum = zod.enum(['visible', 'hidden']).describe('\* `visible` - visible\n\* `hidden` - hidden')
+export const VisibilityEnum = zod.enum(['visible', 'hidden']).describe('* `visible` - visible\n* `hidden` - hidden')
 
 export type VisibilityEnum = zod.input<typeof VisibilityEnum>;
 export type VisibilityEnumOutput = zod.output<typeof VisibilityEnum>;
