@@ -35,6 +35,8 @@ from .conf import get_setting
 from .models import GenerationTemplate
 from .models import GenerationTemplateVersion
 from .record_scope import scope_model_queryset
+from .utils.model_metadata import load_db_metadata_map
+from .utils.model_metadata import resolve_model_metadata
 from .utils.generation_definition import GROUP_MODE_BREAKOUT
 from .utils.generation_definition import GROUP_MODE_GROUP
 from .utils.generation_definition import GROUP_MODE_NONE
@@ -1014,30 +1016,40 @@ def list_accessible_models(
     needle = query.strip().lower()
     entries: list[dict[str, Any]] = []
 
+    db_metadata_map = load_db_metadata_map()
     for app_config, model in get_accessible_models_for_user(user, app_label=app_label):
         model_id = build_model_ref(model)
         verbose_name = str(model._meta.verbose_name)
         verbose_name_plural = str(model._meta.verbose_name_plural)
+        meta = resolve_model_metadata(model, db_metadata_map=db_metadata_map)
         if needle:
             haystack = (
-                f"{model_id} {verbose_name} {verbose_name_plural} {app_config.label}"
+                f"{model_id} {verbose_name} {verbose_name_plural} "
+                f"{meta.display_name} {meta.plural_name} {meta.category or ''} "
+                f"{meta.description or ''} {app_config.label}"
             ).lower()
             if needle not in haystack:
                 continue
 
         visuals = infer_model_visuals(model_id, model)
-        entries.append(
-            {
-                "model_id": model_id,
-                "app_label": app_config.label,
-                "model_name": model.__name__,
-                "verbose_name": verbose_name,
-                "verbose_name_plural": verbose_name_plural,
-                "recommended_shape": visuals["shape"],
-                "recommended_color": visuals["color"],
-                "inference_reason": visuals["reason"],
-            }
-        )
+        entry: dict[str, Any] = {
+            "model_id": model_id,
+            "app_label": app_config.label,
+            "model_name": model.__name__,
+            "verbose_name": verbose_name,
+            "verbose_name_plural": verbose_name_plural,
+            "display_name": meta.display_name,
+            "recommended_shape": visuals["shape"],
+            "recommended_color": visuals["color"],
+            "inference_reason": visuals["reason"],
+        }
+        if meta.category:
+            entry["category"] = meta.category
+        if meta.tier:
+            entry["tier"] = meta.tier
+        if meta.description:
+            entry["description"] = meta.description
+        entries.append(entry)
         if len(entries) >= bounded_limit:
             break
 
@@ -1309,10 +1321,12 @@ def inspect_model_details(
 
     display_examples = [str(row)[:60] for row in sample_rows[:3]]
     visuals = infer_model_visuals(canonical, model)
-    return {
+    meta = resolve_model_metadata(model)
+    result: dict[str, Any] = {
         "model": canonical,
         "verbose_name": str(model._meta.verbose_name),
         "verbose_name_plural": str(model._meta.verbose_name_plural),
+        "display_name": meta.display_name,
         "recommended_shape": visuals["shape"],
         "recommended_color": visuals["color"],
         "inference_reason": visuals["reason"],
@@ -1320,6 +1334,13 @@ def inspect_model_details(
         "fields": fields_info[:14],
         "relations": _collect_accessible_relations(user, model)[:20],
     }
+    if meta.category:
+        result["category"] = meta.category
+    if meta.tier:
+        result["tier"] = meta.tier
+    if meta.description:
+        result["description"] = meta.description
+    return result
 
 
 def build_verified_diagram_link(

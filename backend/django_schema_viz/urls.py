@@ -18,6 +18,7 @@ from .views import (
     DrawingViewSet,
     GroupTemplateViewSet,
     StyleTemplateViewSet,
+    ModelDisplayMetadataViewSet,
     ModelTemplateDefaultViewSet,
     QLabModelRegistryViewSet,
     GenerationTemplateViewSet,
@@ -45,6 +46,9 @@ router.register(r"drawings", DrawingViewSet, basename="drawing")
 router.register(r"templates", StyleTemplateViewSet, basename="styletemplate")
 router.register(r"group-templates", GroupTemplateViewSet, basename="grouptemplate")
 router.register(r"model-registry", QLabModelRegistryViewSet, basename="modelregistry")
+router.register(
+    r"model-metadata", ModelDisplayMetadataViewSet, basename="modelmetadata"
+)
 router.register(
     r"model-template-defaults",
     ModelTemplateDefaultViewSet,

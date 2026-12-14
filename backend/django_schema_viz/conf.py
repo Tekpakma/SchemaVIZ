@@ -70,6 +70,11 @@ DEFAULTS: dict = {
     # diagrams, keyed by "app_label.ModelName" (case-insensitive) or bare
     # model name, e.g. {"configdb.flavor": {"shape": "pill", "color": "#64748B"}}.
     "MODEL_STYLE_HINTS": {},
+    # Optional SchemaVIZ-only display metadata (display_name, plural_name,
+    # description, category, tier, relation_labels, preferred_relations) keyed
+    # by "app_label.ModelName" (case-insensitive) or bare model name. Never
+    # mutates Django's model._meta or Django Admin.
+    "MODEL_METADATA": {},
 }
 
 

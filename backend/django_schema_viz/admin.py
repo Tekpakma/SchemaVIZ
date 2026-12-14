@@ -6,6 +6,7 @@ from .models import (
     GenerationTemplate,
     GenerationTemplateVersion,
     GroupTemplate,
+    ModelDisplayMetadata,
     SchemaVizUserPreference,
     StyleTemplate,
     TourDefinition,
@@ -311,3 +312,11 @@ class SchemaVizUserPreferenceAdmin(admin.ModelAdmin):
     list_filter = ("locale",)
     search_fields = ("user__username", "user__email")
     readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(ModelDisplayMetadata)
+class ModelDisplayMetadataAdmin(admin.ModelAdmin):
+    list_display = ("model_ref", "display_name", "category", "tier", "updated_at")
+    list_filter = ("tier", "category")
+    search_fields = ("model_ref", "display_name", "description", "category")
+    readonly_fields = ("id", "created_at", "updated_at")

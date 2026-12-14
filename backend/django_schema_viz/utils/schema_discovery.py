@@ -15,6 +15,10 @@ import json
 from rest_framework_dataclasses.serializers import DataclassSerializer
 from collections import deque
 
+from .model_metadata import (
+    load_db_metadata_map,
+    resolve_model_metadata,
+)
 from .qlab_access import (
     get_accessible_models_for_user,
     is_model_accessible_for_user,
@@ -288,9 +292,9 @@ class RelationInfo:
     help_text: str | None = None
     verbose_name: str | None = None
     on_delete: str | None = None
-    verbose_name: str | None = None
-    help_text: str | None = None
     reverse: bool = False
+    display_label: str | None = None
+    preferred: bool = False
 
 
 @dataclass(frozen=True)
@@ -323,9 +327,14 @@ class ModelInfoShort:
     abstract: bool
     db_table: str
     managed: bool
+    display_name: str = ""
+    plural_name: str = ""
+    description: str | None = None
+    category: str | None = None
+    tier: str | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ModelInfo(ModelInfoShort):
     fields: list[FieldInfo]
     relations: list[RelationInfo]
@@ -570,11 +579,13 @@ class SchemaDiscoveryService:
     ) -> list[ModelInfoShort]:
         """Get all models accessible to the current user from QLab registry."""
         result: list[ModelInfoShort] = []
+        db_metadata_map = load_db_metadata_map()
         for app, model in get_accessible_models_for_user(user, app_label=app_label):
             if exclude_django and app.name.startswith("django."):
                 continue
             if app_label and app.label != app_label:
                 continue
+            meta = resolve_model_metadata(model, db_metadata_map=db_metadata_map)
             model_info = ModelInfoShort(
                 app_label=model._meta.app_label,
                 app_verbose_name=str(model._meta.app_config.verbose_name),
@@ -584,6 +595,11 @@ class SchemaDiscoveryService:
                 abstract=model._meta.abstract,
                 db_table=model._meta.db_table,
                 managed=model._meta.managed,
+                display_name=meta.display_name,
+                plural_name=meta.plural_name,
+                description=meta.description,
+                category=meta.category,
+                tier=meta.tier,
             )
             result.append(model_info)
         return result
@@ -616,6 +632,8 @@ class SchemaDiscoveryService:
         """Get detailed information about a model, including fields and relations."""
         app_label = model._meta.app_label
         model_name = model._meta.model_name
+        db_metadata_map = load_db_metadata_map()
+        meta = resolve_model_metadata(model, db_metadata_map=db_metadata_map)
 
         fields: list[FieldInfo] = []
         relations: list[RelationInfo] = []
@@ -640,6 +658,8 @@ class SchemaDiscoveryService:
                     on_delete=field.remote_field.on_delete.__name__,
                     verbose_name=str(field.verbose_name),
                     help_text=str(field.help_text) if field.help_text else None,
+                    display_label=meta.get_relation_label(field.name),
+                    preferred=meta.is_preferred_relation(field.name),
                 )
                 relations.append(relation)
             elif isinstance(field, ManyToManyField):
@@ -658,6 +678,8 @@ class SchemaDiscoveryService:
                     related_name=field.remote_field.name,
                     verbose_name=str(field.verbose_name),
                     help_text=str(field.help_text) if field.help_text else None,
+                    display_label=meta.get_relation_label(field.name),
+                    preferred=meta.is_preferred_relation(field.name),
                 )
                 relations.append(relation)
             # Process reverse relations
@@ -670,14 +692,21 @@ class SchemaDiscoveryService:
                     user, related_app_label, related_model_name or ""
                 ):
                     continue
+                accessor_name = field.get_accessor_name() or field.name
+                related_meta = resolve_model_metadata(
+                    field.related_model, db_metadata_map=db_metadata_map
+                )
                 relation = RelationInfo(
-                    name=field.get_accessor_name() or field.name,
+                    name=accessor_name,
                     type=field.__class__.__name__,
                     related_model=f"{related_app_label}.{related_model_name}",
                     related_name=field.field.name,
                     verbose_name=str(field.related_model._meta.verbose_name),
                     help_text=None,
                     reverse=True,
+                    display_label=meta.get_relation_label(accessor_name)
+                    or related_meta.plural_name,
+                    preferred=meta.is_preferred_relation(accessor_name),
                 )
                 relations.append(relation)
             # Process regular fields
@@ -715,6 +744,11 @@ class SchemaDiscoveryService:
             model_name=model_name or "UNKNOWN",
             verbose_name=str(model._meta.verbose_name),
             verbose_name_plural=str(model._meta.verbose_name_plural),
+            display_name=meta.display_name,
+            plural_name=meta.plural_name,
+            description=meta.description,
+            category=meta.category,
+            tier=meta.tier,
             fields=fields,
             relations=relations,
             methods=methods,

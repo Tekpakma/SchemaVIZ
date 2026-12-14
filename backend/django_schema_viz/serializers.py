@@ -22,6 +22,7 @@ from .models import (
     GenerationTemplate,
     GenerationTemplateVersion,
     GroupTemplate,
+    ModelDisplayMetadata,
     ModelTemplateDefault,
     StyleTemplate,
     TourProgress,
@@ -403,6 +404,59 @@ class QLabRegistryCandidateSerializer(serializers.Serializer):
     app_verbose_name = serializers.CharField()
     verbose_name = serializers.CharField()
     verbose_name_plural = serializers.CharField()
+
+
+class ModelDisplayMetadataSerializer(serializers.ModelSerializer):
+    """Admin serializer for SchemaVIZ-only model display overrides (leaves Django Admin untouched)."""
+
+    class Meta:
+        model = ModelDisplayMetadata
+        fields = [
+            "id",
+            "model_ref",
+            "display_name",
+            "plural_name",
+            "description",
+            "category",
+            "tier",
+            "relation_labels",
+            "preferred_relations",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+    def validate_model_ref(self, value: str) -> str:
+        normalized = value.strip().lower()
+        if "." not in normalized or len(normalized.split(".")) != 2:
+            raise serializers.ValidationError(
+                'Model reference must use "app_label.modelname" format.'
+            )
+        app_label, model_name = normalized.split(".", 1)
+        if not app_label or not model_name:
+            raise serializers.ValidationError(
+                'Model reference must use "app_label.modelname" format.'
+            )
+        return normalized
+
+    def validate_relation_labels(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("relation_labels must be a JSON object.")
+        for key, label in value.items():
+            if not isinstance(key, str) or not isinstance(label, str):
+                raise serializers.ValidationError(
+                    "relation_labels keys and values must be strings."
+                )
+        return value
+
+    def validate_preferred_relations(self, value):
+        if not isinstance(value, list) or not all(
+            isinstance(item, str) for item in value
+        ):
+            raise serializers.ValidationError(
+                "preferred_relations must be a list of relation name strings."
+            )
+        return value
 
 
 class StyleTemplateSerializer(serializers.ModelSerializer):

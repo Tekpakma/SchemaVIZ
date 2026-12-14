@@ -32,6 +32,7 @@ from .serializers import (
     GenerationTemplateReadSerializer,
     GenerationTemplateWriteSerializer,
     GroupTemplateSerializer,
+    ModelDisplayMetadataSerializer,
     ModelTemplateDefaultRequestsSerializer,
     ModelTemplateDefaultSerializer,
     QLabRegistryCandidateSerializer,
@@ -78,6 +79,7 @@ from .models import (
     GenerationTemplate,
     GenerationTemplateVersion,
     GroupTemplate,
+    ModelDisplayMetadata,
     ModelTemplateDefault,
     SchemaVizUserPreference,
     StyleTemplateFavorite,
@@ -1318,6 +1320,48 @@ class QLabModelRegistryViewSet(SchemaVizViewMixin, viewsets.ModelViewSet):
     def groups(self, request):
         queryset = Group.objects.order_by("name", "id")
         return Response(QLabRegistryGroupSerializer(queryset, many=True).data)
+
+
+@extend_schema_view(
+    list=extend_schema(
+        summary="List Model Display Metadata Overrides",
+        description="Lists admin-defined SchemaVIZ display names, categories, tiers, and relation labels.",
+        tags=["System"],
+    ),
+    retrieve=extend_schema(
+        summary="Get Model Display Metadata Override",
+        tags=["System"],
+    ),
+    create=extend_schema(
+        summary="Create Model Display Metadata Override",
+        tags=["System"],
+    ),
+    update=extend_schema(
+        summary="Update Model Display Metadata Override",
+        tags=["System"],
+    ),
+    partial_update=extend_schema(
+        summary="Patch Model Display Metadata Override",
+        tags=["System"],
+    ),
+    destroy=extend_schema(
+        summary="Delete Model Display Metadata Override",
+        tags=["System"],
+    ),
+)
+class ModelDisplayMetadataViewSet(SchemaVizViewMixin, viewsets.ModelViewSet):
+    """Admin-only CRUD API for SchemaVIZ display metadata overrides."""
+
+    serializer_class = ModelDisplayMetadataSerializer
+    pagination_class = None
+    renderer_classes = [CamelCaseJSONRenderer]
+    parser_classes = [CamelCaseJSONParser]
+
+    def get_permissions(self):
+        return [permissions.IsAdminUser()]
+
+    def get_queryset(self):
+        return ModelDisplayMetadata.objects.all().order_by("model_ref")
 
 
 @extend_schema_view(

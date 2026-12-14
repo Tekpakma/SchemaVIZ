@@ -899,3 +899,79 @@ class TourProgress(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.tour} ({self.status})"
+
+
+# ============================================================================
+# MODEL DISPLAY METADATA (SchemaVIZ-only admin overrides; never touches _meta)
+# ============================================================================
+
+
+class ModelDisplayMetadata(models.Model):
+    """Admin-editable SchemaVIZ display labels, categories, tiers, and relation labels.
+
+    Overrides ``SCHEMA_VIZ["MODEL_METADATA"]`` and ``class SchemaVizMeta`` inside
+    SchemaVIZ without modifying Django's ``model._meta`` or Django Admin.
+    """
+
+    TIER_CORE = "core"
+    TIER_ADVANCED = "advanced"
+    TIER_CHOICES = [
+        ("", "Default"),
+        (TIER_CORE, "Core"),
+        (TIER_ADVANCED, "Advanced"),
+    ]
+
+    id = models.UUIDField(primary_key=True, editable=False, default=uuid.uuid4)
+    model_ref = models.CharField(
+        max_length=255,
+        unique=True,
+        help_text='Canonical lowercase model reference, e.g. "configdb.stack".',
+    )
+    display_name = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text="SchemaVIZ-only display name (leaves Django Admin untouched).",
+    )
+    plural_name = models.CharField(max_length=200, blank=True)
+    description = models.TextField(
+        blank=True,
+        help_text="Short domain hint shown in the Builder explorer and AI tools.",
+    )
+    category = models.CharField(
+        max_length=120,
+        blank=True,
+        help_text='Domain category for grouping models (e.g. "Compute", "Network", "SAP").',
+    )
+    tier = models.CharField(
+        max_length=20,
+        choices=TIER_CHOICES,
+        blank=True,
+        default="",
+        help_text='Mark as "core" to surface by default or "advanced" to tuck behind Show All.',
+    )
+    relation_labels = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text='Map of relation accessor name -> readable label, e.g. {"nw_ports": "Network Interfaces"}.',
+    )
+    preferred_relations = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='Ordered list of canonical relation names ranked first, e.g. ["servers", "services"].',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["model_ref"]
+        verbose_name = "Model Display Metadata"
+        verbose_name_plural = "Model Display Metadata"
+
+    def save(self, *args, **kwargs):
+        if self.model_ref:
+            self.model_ref = self.model_ref.strip().lower()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        label = self.display_name or self.model_ref
+        return f"{label} ({self.model_ref})"
