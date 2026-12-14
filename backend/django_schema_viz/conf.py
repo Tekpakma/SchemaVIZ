@@ -75,6 +75,10 @@ DEFAULTS: dict = {
     # by "app_label.ModelName" (case-insensitive) or bare model name. Never
     # mutates Django's model._meta or Django Admin.
     "MODEL_METADATA": {},
+    # Optional list/tuple of allowed SchemaVIZ category names. When configured,
+    # Django's system check validates that every declared ``category`` belongs
+    # to this collection. ``None`` allows any non-empty category string.
+    "MODEL_CATEGORIES": None,
 }
 
 

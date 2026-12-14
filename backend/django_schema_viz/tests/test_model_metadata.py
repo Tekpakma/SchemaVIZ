@@ -318,3 +318,67 @@ class ModelDisplayMetadataTests(APITestCase):
             ),
             "Consumed Contracts",
         )
+
+    def test_system_check_passes_for_valid_schema_viz_meta_and_categories(self):
+        from django_schema_viz.checks import check_model_display_metadata
+
+        class _ValidMeta:
+            display_name = "Compute Host"
+            category = "Compute"
+            tier = "core"
+            description = "Host VM running workloads."
+            preferred_relations = ["business_group"]
+            relation_labels = {"business_group": "Tenant Landscape"}
+
+        Server.SchemaVizMeta = _ValidMeta
+        with override_settings(SCHEMA_VIZ={"MODEL_CATEGORIES": ["Compute", "Network"]}):
+            issues = check_model_display_metadata(app_configs=None)
+        self.assertEqual(issues, [])
+
+    def test_system_check_catches_typos_invalid_values_and_bad_relations(self):
+        from django_schema_viz.checks import check_model_display_metadata
+
+        class _BrokenMeta:
+            prefered_relations = ["business_group"]  # typo -> E001
+            tier = "primary"  # invalid -> E002
+            description = "   "  # blank -> E003
+            category = "UnknownCat"  # not in MODEL_CATEGORIES -> E006
+            preferred_relations = ["business_group", "business_group", "does_not_exist"]  # E004
+            relation_labels = {"ghost_rel": ""}  # E005
+
+        Server.SchemaVizMeta = _BrokenMeta
+        with override_settings(SCHEMA_VIZ={"MODEL_CATEGORIES": ["Compute", "Network"]}):
+            issues = check_model_display_metadata(app_configs=None)
+
+        ids = {issue.id for issue in issues}
+        self.assertTrue(
+            {
+                "django_schema_viz.E001",
+                "django_schema_viz.E002",
+                "django_schema_viz.E003",
+                "django_schema_viz.E004",
+                "django_schema_viz.E005",
+                "django_schema_viz.E006",
+            }.issubset(ids),
+            f"Expected E001-E006 in {ids}",
+        )
+
+    def test_system_check_validates_settings_model_metadata_and_duplicate_display_names(self):
+        from django_schema_viz.checks import check_model_display_metadata
+
+        with override_settings(
+            SCHEMA_VIZ={
+                "MODEL_CATEGORIES": "not-a-list",
+                "MODEL_METADATA": {
+                    "nonexistent.Ghost": {"display_name": "Ghost"},
+                    "infrastructure.Server": {"display_name": "Shared Name"},
+                    "infrastructure.Network": {"display_name": "Shared Name"},
+                },
+            }
+        ):
+            issues = check_model_display_metadata(app_configs=None)
+
+        ids = {issue.id for issue in issues}
+        self.assertIn("django_schema_viz.E007", ids)
+        self.assertIn("django_schema_viz.E008", ids)
+        self.assertIn("django_schema_viz.W003", ids)

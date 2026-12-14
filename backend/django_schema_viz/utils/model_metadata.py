@@ -22,6 +22,17 @@ from django.db import OperationalError, ProgrammingError, models
 from ..conf import get_setting
 
 VALID_TIERS = frozenset({"core", "advanced"})
+ALLOWED_METADATA_ATTRS = frozenset(
+    {
+        "display_name",
+        "plural_name",
+        "description",
+        "category",
+        "tier",
+        "relation_labels",
+        "preferred_relations",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -147,15 +158,7 @@ def _extract_model_class_layer(model: type[models.Model]) -> dict[str, Any]:
     raw: dict[str, Any] = {}
     meta_cls = getattr(model, "SchemaVizMeta", None)
     if meta_cls is not None:
-        for attr in (
-            "display_name",
-            "plural_name",
-            "description",
-            "category",
-            "tier",
-            "relation_labels",
-            "preferred_relations",
-        ):
+        for attr in ALLOWED_METADATA_ATTRS:
             if hasattr(meta_cls, attr):
                 raw[attr] = getattr(meta_cls, attr)
 
