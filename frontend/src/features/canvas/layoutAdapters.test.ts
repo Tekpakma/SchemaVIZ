@@ -971,6 +971,15 @@ describe('layoutAdapters', () => {
     expect(aspect).toBeGreaterThan(1.0)
     expect(aspect).toBeLessThan(2.4)
 
+    // Standalone compact items (e.g. LB) stack cleanly below large zones like `net`
+    // within the same column width rather than floating off to the side.
+    const netFrame = framesById['net']
+    const lbFrame = framesById['lb']
+    expect(netFrame).toBeDefined()
+    expect(lbFrame).toBeDefined()
+    expect(lbFrame!.y).toBeGreaterThanOrEqual(netFrame!.y + netFrame!.height)
+    expect(lbFrame!.x).toBeLessThan(netFrame!.x + netFrame!.width)
+
     // Independent App->Stack components are distributed across multiple columns.
     const appColumns = new Set(
       Array.from({ length: 20 }, (_, i) =>

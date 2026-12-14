@@ -633,29 +633,87 @@ function createElkNode(
       const packedChildren: Array<ElkNode> = []
 
       if (partition.edgeFreeChildIds.length > 0) {
-        const infraChildren = partition.edgeFreeChildIds.flatMap((childId) => {
+        const largeZones: Array<ElkNode> = []
+        const compactItems: Array<ElkNode> = []
+        for (const childId of partition.edgeFreeChildIds) {
           const childNode = input.nodesById[childId]
-          return childNode
-            ? [createElkNode(ctx, childNode, true, false)]
-            : []
-        })
-        if (infraChildren.length > 0) {
+          if (!childNode) continue
+          const elkChild = createElkNode(ctx, childNode, true, false)
+          const directKids = getDirectChildIds(input, childId).length
+          if (childNode.kind === 'group' && directKids >= 3) {
+            largeZones.push(elkChild)
+          } else {
+            compactItems.push(elkChild)
+          }
+        }
+
+        const infraEntries: Array<ElkNode> = [...largeZones]
+        if (largeZones.length > 0 && compactItems.length > 0) {
+          infraEntries.push({
+            id: `${VIRTUAL_ELK_NODE_PREFIX}infra-compact:${node.id}`,
+            layoutOptions: {
+              'elk.algorithm': 'rectpacking',
+              'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
+              'elk.aspectRatio': horizontal ? '1.6' : '0.8',
+              'elk.padding': '[top=0,left=0,bottom=0,right=0]',
+              'elk.spacing.nodeNode': '24',
+            },
+            children: compactItems,
+          })
+        } else {
+          infraEntries.push(...compactItems)
+        }
+
+        if (infraEntries.length > 0) {
           packedChildren.push({
             id: `${VIRTUAL_ELK_NODE_PREFIX}infra:${node.id}`,
             layoutOptions: {
               'elk.algorithm': 'rectpacking',
               'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
-              'elk.aspectRatio': horizontal ? '0.55' : '2.4',
+              // Stack large zones and compact standalone items cleanly in one
+              // aligned column (LR) or row (TB) so small items never float
+              // beside a tall zone leaving empty vertical void underneath.
+              'elk.aspectRatio':
+                largeZones.length > 0
+                  ? horizontal
+                    ? '0.25'
+                    : '4.0'
+                  : horizontal
+                    ? '0.55'
+                    : '2.4',
               'elk.padding': '[top=0,left=0,bottom=0,right=0]',
               'elk.spacing.nodeNode': '28',
             },
-            children: infraChildren,
+            children: infraEntries,
           })
         }
       }
 
-      const componentNodes: Array<ElkNode> =
-        partition.edgeBearingComponents.map((component, idx) => ({
+      const countSubtreeNodes = (ids: Array<NodeId>): number => {
+        let total = 0
+        const stack = [...ids]
+        while (stack.length > 0) {
+          const id = stack.pop()
+          if (!id) continue
+          total += 1
+          for (const kid of getDirectChildIds(input, id)) {
+            stack.push(kid)
+          }
+        }
+        return total
+      }
+
+      // Sort components by descending complexity (stable on original order) so
+      // tall multi-branch components share the top band and uniform 1:1
+      // components pack into crisp, even rows below.
+      const sortedComponents = [...partition.edgeBearingComponents].sort(
+        (a, b) =>
+          countSubtreeNodes(b.childIds) - countSubtreeNodes(a.childIds) ||
+          b.edges.length - a.edges.length,
+      )
+
+      const componentNodes: Array<ElkNode> = sortedComponents.map(
+        (component, idx) => ({
           id: `${VIRTUAL_ELK_NODE_PREFIX}component:${node.id}:${idx}`,
           layoutOptions: {
             'elk.algorithm': 'layered',
@@ -677,7 +735,8 @@ function createElkNode(
           edges: component.edges.map((edge) =>
             createElkEdge(edge, flowDirection, input.layoutOptions),
           ),
-        }))
+        }),
+      )
 
       if (componentNodes.length >= 2) {
         packedChildren.push({
