@@ -861,4 +861,139 @@ describe('layoutAdapters', () => {
       label: 'category',
     })
   })
+
+  it('decomposes large self-contained nested containers into a balanced multi-column grid with exact canvas-space edge routes', async () => {
+    const { default: ELK } = await import('elkjs')
+    const elk = new ELK()
+
+    const nodesById: Record<string, CanvasNode> = {}
+    const nodeOrder: Array<string> = []
+    const childIdsByGroupId: Record<string, Array<string>> = {}
+    const edgesById: Record<string, CanvasEdge> = {}
+    const edgeOrder: Array<string> = []
+
+    const addNode = (node: CanvasNode) => {
+      nodesById[node.id] = node
+      nodeOrder.push(node.id)
+      if (node.parentGroupId) {
+        const list = childIdsByGroupId[node.parentGroupId] ?? []
+        list.push(node.id)
+        childIdsByGroupId[node.parentGroupId] = list
+      }
+    }
+
+    const baseGroup = (
+      id: string,
+      strategy: 'nested' | 'auto',
+      parentGroupId?: string,
+    ): CanvasNode => ({
+      id,
+      kind: 'group',
+      shape: 'group',
+      layoutMode: 'auto',
+      ...(parentGroupId ? { parentGroupId } : {}),
+      x: 0,
+      y: 0,
+      width: 220,
+      height: 120,
+      lexicalJson: '',
+      html: '',
+      contentHeight: 36,
+      groupLayout: { strategy },
+      version: 1,
+    })
+
+    const leaf = (
+      id: string,
+      parentGroupId: string,
+      width = 148,
+      height = 84,
+    ): CanvasNode => ({
+      id,
+      kind: 'generation',
+      shape: 'box',
+      layoutMode: 'auto',
+      parentGroupId,
+      x: 0,
+      y: 0,
+      width,
+      height,
+      lexicalJson: '',
+      html: '',
+      contentHeight: 0,
+      version: 1,
+    })
+
+    addNode(baseGroup('tenant', 'nested'))
+    addNode(baseGroup('net', 'auto', 'tenant'))
+    for (let s = 0; s < 10; s += 1) {
+      addNode(leaf(`subnet_${s}`, 'net', 224, 46))
+    }
+    addNode(leaf('lb', 'tenant'))
+
+    for (let i = 0; i < 20; i += 1) {
+      addNode(baseGroup(`app_${i}`, 'auto', 'tenant'))
+      addNode(leaf(`svc_${i}`, `app_${i}`))
+      addNode(baseGroup(`stk_${i}`, 'auto', 'tenant'))
+      addNode(leaf(`srv_${i}`, `stk_${i}`))
+      const edgeId = `e_${i}`
+      edgesById[edgeId] = {
+        id: edgeId,
+        sourceNodeId: `svc_${i}`,
+        targetNodeId: `srv_${i}`,
+        kind: 'default',
+      }
+      edgeOrder.push(edgeId)
+    }
+
+    const elkGraph = createElkGraph({
+      nodesById,
+      nodeOrder,
+      childIdsByGroupId,
+      edgesById,
+      edgeOrder,
+      flowDirection: 'LR',
+    })
+    const laidOut = await elk.layout(elkGraph)
+    const result = createGraphLayoutResult(laidOut)
+
+    // No virtual layout containers leak into returned canvas node frames.
+    expect(
+      result.nodeFrames.some((frame) => frame.id.startsWith('__elk_layout__:')),
+    ).toBe(false)
+
+    const framesById = Object.fromEntries(
+      result.nodeFrames.map((frame) => [frame.id, frame]),
+    )
+    const tenantFrame = framesById['tenant']
+    expect(tenantFrame).toBeDefined()
+    const aspect = (tenantFrame?.width ?? 0) / (tenantFrame?.height ?? 1)
+    expect(aspect).toBeGreaterThan(1.0)
+    expect(aspect).toBeLessThan(2.4)
+
+    // Independent App->Stack components are distributed across multiple columns.
+    const appColumns = new Set(
+      Array.from({ length: 20 }, (_, i) =>
+        Math.round((framesById[`app_${i}`]?.x ?? 0) / 50),
+      ),
+    )
+    expect(appColumns.size).toBeGreaterThanOrEqual(3)
+
+    // Every edge route starts near its real source frame and ends near its real target frame.
+    expect(result.edgeRoutes).toHaveLength(20)
+    for (let i = 0; i < 20; i += 1) {
+      const route = result.edgeRoutes.find((r) => r.id === `e_${i}`)
+      const src = framesById[`svc_${i}`]
+      const tgt = framesById[`srv_${i}`]
+      expect(route?.points.length).toBeGreaterThanOrEqual(2)
+      const first = route!.points[0]!
+      const last = route!.points[route!.points.length - 1]!
+      expect(Math.abs(first.x - (src!.x + src!.width))).toBeLessThanOrEqual(2)
+      expect(Math.abs(last.x - tgt!.x)).toBeLessThanOrEqual(2)
+      expect(first.y).toBeGreaterThanOrEqual(src!.y - 1)
+      expect(first.y).toBeLessThanOrEqual(src!.y + src!.height + 1)
+      expect(last.y).toBeGreaterThanOrEqual(tgt!.y - 1)
+      expect(last.y).toBeLessThanOrEqual(tgt!.y + tgt!.height + 1)
+    }
+  })
 })

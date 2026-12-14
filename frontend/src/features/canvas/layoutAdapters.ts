@@ -92,6 +92,11 @@ const TARGET_PORT_SIDE_BY_FLOW_DIRECTION: Record<
 }
 
 const SCHEMA_GROUP_PREFIX = 'schema-group:'
+const VIRTUAL_ELK_NODE_PREFIX = '__elk_layout__:'
+
+function isVirtualElkNodeId(id: string): boolean {
+  return id.startsWith(VIRTUAL_ELK_NODE_PREFIX)
+}
 
 /** Directional algorithms (layered, mrtree) use elk.direction + fixed-side ports.
  *  Non-directional algorithms (radial, force) ignore direction and need free ports. */
@@ -384,15 +389,165 @@ function hasInternalEdges(
   return false
 }
 
+type ElkBuildContext = {
+  input: CanvasLayoutInput
+  flowDirection: CanvasFlowDirection
+  elkDirection: ElkDirection
+  directional: boolean
+  validEdges: Array<CanvasEdge>
+  parentNodeIdByNodeId: Map<NodeId, NodeId>
+  directEdgeEndpointIds: ReadonlySet<NodeId>
+  edgeSubtreeNodeIds: ReadonlySet<NodeId>
+  consumedEdgeIds: Set<string>
+}
+
+type NestedComponentPartition = {
+  edgeBearingComponents: Array<{
+    childIds: Array<NodeId>
+    edges: Array<CanvasEdge>
+  }>
+  edgeFreeChildIds: Array<NodeId>
+  internalEdges: Array<CanvasEdge>
+}
+
+/** Walks up the compound tree to find which direct child of `groupId` owns `nodeId`. */
+function getDirectChildAncestor(
+  nodeId: NodeId,
+  groupId: NodeId,
+  parentNodeIdByNodeId: Map<NodeId, NodeId>,
+): NodeId | undefined {
+  let current: NodeId | undefined = nodeId
+  while (current) {
+    const parent = parentNodeIdByNodeId.get(current)
+    if (parent === groupId) return current
+    current = parent
+  }
+  return undefined
+}
+
+/**
+ * Decomposes a self-contained `nested` compound group's direct children into
+ * connected components (via edges between descendants) and edge-free siblings.
+ *
+ * Returns `null` if any edge crosses outside `groupId` or touches `groupId`
+ * directly (those stay in the root `INCLUDE_CHILDREN` pass), or if there is
+ * only a single flow component with no edge-free siblings to pack beside it.
+ */
+function partitionSelfContainedNestedChildren(
+  groupId: NodeId,
+  childIds: Array<NodeId>,
+  validEdges: Array<CanvasEdge>,
+  parentNodeIdByNodeId: Map<NodeId, NodeId>,
+): NestedComponentPartition | null {
+  if (childIds.length < 2) return null
+
+  const internalEdges: Array<CanvasEdge> = []
+  const edgeOwners: Array<{ edge: CanvasEdge; src: NodeId; tgt: NodeId }> = []
+
+  for (const edge of validEdges) {
+    if (edge.sourceNodeId === groupId || edge.targetNodeId === groupId) {
+      return null
+    }
+    const srcOwner = getDirectChildAncestor(
+      edge.sourceNodeId,
+      groupId,
+      parentNodeIdByNodeId,
+    )
+    const tgtOwner = getDirectChildAncestor(
+      edge.targetNodeId,
+      groupId,
+      parentNodeIdByNodeId,
+    )
+    if (Boolean(srcOwner) !== Boolean(tgtOwner)) {
+      // Edge crosses out of this group — let the root INCLUDE_CHILDREN pass route it.
+      return null
+    }
+    if (srcOwner && tgtOwner) {
+      internalEdges.push(edge)
+      edgeOwners.push({ edge, src: srcOwner, tgt: tgtOwner })
+    }
+  }
+
+  // Union-Find across direct children connected by internal edges.
+  const ufParent = new Map<NodeId, NodeId>(childIds.map((id) => [id, id]))
+  const find = (id: NodeId): NodeId => {
+    let root = id
+    while (ufParent.get(root) !== root) {
+      root = ufParent.get(root) ?? root
+    }
+    let curr = id
+    while (curr !== root) {
+      const next = ufParent.get(curr) ?? root
+      ufParent.set(curr, root)
+      curr = next
+    }
+    return root
+  }
+  for (const { src, tgt } of edgeOwners) {
+    const rSrc = find(src)
+    const rTgt = find(tgt)
+    if (rSrc !== rTgt) {
+      ufParent.set(rTgt, rSrc)
+    }
+  }
+
+  const membersByRoot = new Map<NodeId, Array<NodeId>>()
+  for (const childId of childIds) {
+    const root = find(childId)
+    const list = membersByRoot.get(root) ?? []
+    list.push(childId)
+    membersByRoot.set(root, list)
+  }
+
+  const edgesByRoot = new Map<NodeId, Array<CanvasEdge>>()
+  for (const { edge, src } of edgeOwners) {
+    const root = find(src)
+    const list = edgesByRoot.get(root) ?? []
+    list.push(edge)
+    edgesByRoot.set(root, list)
+  }
+
+  const edgeBearingComponents: NestedComponentPartition['edgeBearingComponents'] =
+    []
+  const edgeFreeChildIds: Array<NodeId> = []
+
+  for (const [root, members] of membersByRoot) {
+    const compEdges = edgesByRoot.get(root) ?? []
+    if (compEdges.length > 0) {
+      edgeBearingComponents.push({ childIds: members, edges: compEdges })
+    } else {
+      edgeFreeChildIds.push(...members)
+    }
+  }
+
+  const shouldDecompose =
+    edgeBearingComponents.length >= 2 ||
+    (edgeBearingComponents.length >= 1 && edgeFreeChildIds.length >= 1) ||
+    (edgeBearingComponents.length === 0 && edgeFreeChildIds.length >= 2)
+
+  if (!shouldDecompose) return null
+
+  return { edgeBearingComponents, edgeFreeChildIds, internalEdges }
+}
+
 /** Recursively converts a canvas node subtree into an ELK node tree and attaches fixed-side ports for routing. */
 function createElkNode(
-  input: CanvasLayoutInput,
+  ctx: ElkBuildContext,
   node: CanvasNode,
-  directional: boolean,
-  directEdgeEndpointIds: ReadonlySet<NodeId>,
-  edgeSubtreeNodeIds: ReadonlySet<NodeId>,
   parentIsNested = false,
+  insideComponentLayered = false,
 ): ElkNode {
+  const {
+    input,
+    flowDirection,
+    elkDirection,
+    directional,
+    validEdges,
+    parentNodeIdByNodeId,
+    directEdgeEndpointIds,
+    edgeSubtreeNodeIds,
+    consumedEdgeIds,
+  } = ctx
   const childIds = getDirectChildIds(input, node.id)
 
   // Compound groups that have no edges attached directly to themselves must
@@ -422,24 +577,139 @@ function createElkNode(
     const { layoutOptions: groupOptions, strategy } = resolveGroupLayoutOptions(
       node,
       hasInternalEdges(input, node.id, childIds),
-      getElkDirectionForCanvasFlowDirection(input.flowDirection),
+      elkDirection,
     )
     isNestedGroup = strategy === 'nested'
     Object.assign(layoutOptions, groupOptions)
-    // Edge-free rectpacking containers sitting beside stacked edge-bearing
-    // siblings inside a nested container (e.g. a Network zone with 14 Subnets
-    // next to stacked Applications) look far cleaner as a tall 2-column zone
-    // on the left than a wide horizontal banner wedged between Applications.
+
+    // Inside a decomposed layered component, child groups whose subtrees carry
+    // cross-hierarchy edges must also use `layered` + `INCLUDE_CHILDREN` so ELK
+    // can route edges directly into their child emblems.
     if (
+      insideComponentLayered &&
+      childIds.length > 0 &&
+      edgeSubtreeNodeIds.has(node.id)
+    ) {
+      layoutOptions['elk.algorithm'] = 'layered'
+      layoutOptions['elk.direction'] = elkDirection
+      layoutOptions['elk.hierarchyHandling'] = 'INCLUDE_CHILDREN'
+      delete layoutOptions['elk.aspectRatio']
+    } else if (
       parentIsNested &&
       layoutOptions['elk.algorithm'] === 'rectpacking' &&
       !node.groupLayout?.aspectRatio
     ) {
+      // Edge-free rectpacking containers sitting beside stacked edge-bearing
+      // siblings inside a nested container (e.g. a Network zone with 14 Subnets
+      // next to Applications) look far cleaner as a tall 2-column zone on the
+      // left than a wide horizontal banner.
       layoutOptions['elk.aspectRatio'] = '0.72'
     }
+
     if (childIds.length > 0) {
       width = undefined
       height = undefined
+    }
+  }
+
+  // Self-contained `nested` compound containers with multiple independent
+  // connected components (or edge-free infrastructure alongside flow components)
+  // decompose each connected component into its own `layered` sub-pass and pack
+  // them via ELK `rectpacking` at a balanced landscape aspect ratio (~1.6),
+  // preventing extreme 1:10 vertical stacks on large architectures.
+  if (node.kind === 'group' && isNestedGroup && directional && !insideComponentLayered) {
+    const partition = partitionSelfContainedNestedChildren(
+      node.id,
+      childIds,
+      validEdges,
+      parentNodeIdByNodeId,
+    )
+    if (partition) {
+      for (const edge of partition.internalEdges) {
+        consumedEdgeIds.add(edge.id)
+      }
+
+      const horizontal = isHorizontalCanvasFlowDirection(flowDirection)
+      const packedChildren: Array<ElkNode> = []
+
+      if (partition.edgeFreeChildIds.length > 0) {
+        const infraChildren = partition.edgeFreeChildIds.flatMap((childId) => {
+          const childNode = input.nodesById[childId]
+          return childNode
+            ? [createElkNode(ctx, childNode, true, false)]
+            : []
+        })
+        if (infraChildren.length > 0) {
+          packedChildren.push({
+            id: `${VIRTUAL_ELK_NODE_PREFIX}infra:${node.id}`,
+            layoutOptions: {
+              'elk.algorithm': 'rectpacking',
+              'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
+              'elk.aspectRatio': horizontal ? '0.55' : '2.4',
+              'elk.padding': '[top=0,left=0,bottom=0,right=0]',
+              'elk.spacing.nodeNode': '28',
+            },
+            children: infraChildren,
+          })
+        }
+      }
+
+      const componentNodes: Array<ElkNode> =
+        partition.edgeBearingComponents.map((component, idx) => ({
+          id: `${VIRTUAL_ELK_NODE_PREFIX}component:${node.id}:${idx}`,
+          layoutOptions: {
+            'elk.algorithm': 'layered',
+            'elk.direction': elkDirection,
+            'elk.edgeRouting': 'ORTHOGONAL',
+            'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+            'elk.padding': '[top=0,left=0,bottom=0,right=0]',
+            'elk.spacing.nodeNode': '28',
+            'elk.layered.spacing.nodeNodeBetweenLayers': '64',
+            'elk.layered.spacing.edgeNodeBetweenLayers': '24',
+            'elk.layered.spacing.edgeEdgeBetweenLayers': '16',
+          },
+          children: component.childIds.flatMap((childId) => {
+            const childNode = input.nodesById[childId]
+            return childNode
+              ? [createElkNode(ctx, childNode, false, true)]
+              : []
+          }),
+          edges: component.edges.map((edge) =>
+            createElkEdge(edge, flowDirection, input.layoutOptions),
+          ),
+        }))
+
+      if (componentNodes.length >= 2) {
+        packedChildren.push({
+          id: `${VIRTUAL_ELK_NODE_PREFIX}components:${node.id}`,
+          layoutOptions: {
+            'elk.algorithm': 'rectpacking',
+            'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
+            'elk.aspectRatio': String(node.groupLayout?.aspectRatio ?? 1.45),
+            'elk.padding': '[top=0,left=0,bottom=0,right=0]',
+            'elk.spacing.nodeNode': '36',
+          },
+          children: componentNodes,
+        })
+      } else if (componentNodes.length === 1 && componentNodes[0]) {
+        packedChildren.push(componentNodes[0])
+      }
+
+      const packedLayoutOptions: LayoutOptions = {
+        'elk.algorithm': 'rectpacking',
+        'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
+        'elk.aspectRatio': String(node.groupLayout?.aspectRatio ?? 1.6),
+        'elk.padding': layoutOptions['elk.padding'] ?? '[top=36,left=36,bottom=36,right=36]',
+        'elk.spacing.nodeNode': '48',
+      }
+
+      return {
+        id: node.id,
+        x: node.x,
+        y: node.y,
+        layoutOptions: packedLayoutOptions,
+        children: packedChildren,
+      }
     }
   }
 
@@ -453,22 +723,19 @@ function createElkNode(
 
       return [
         createElkNode(
-          input,
+          ctx,
           childNode,
-          directional,
-          directEdgeEndpointIds,
-          edgeSubtreeNodeIds,
           isNestedGroup,
+          insideComponentLayered,
         ),
       ]
     }),
   )
 
-  // Inside a nested compound container (e.g. Tenant holding both edge-free
-  // Network zones and edge-bearing Application zones), hint INTERACTIVE
-  // layering so edge-free infrastructure zones sit cleanly in the left column
-  // (x = 0) and edge-bearing application stacks align cleanly in the right
-  // column (x = 600), eliminating empty left voids and wedged networks.
+  // Fallback for nested compound containers that have edges crossing outside
+  // their boundary (so they stay in the root INCLUDE_CHILDREN pass): hint
+  // INTERACTIVE layering so edge-free zones sit cleanly in the left column
+  // and edge-bearing stacks align in the right column.
   if (isNestedGroup && children.length >= 2) {
     const hasEdgeFreeChild = children.some(
       (child) => !edgeSubtreeNodeIds.has(child.id),
@@ -620,6 +887,18 @@ export function createElkGraph(input: CanvasLayoutInput): ElkNode {
     }
   }
 
+  const buildCtx: ElkBuildContext = {
+    input,
+    flowDirection,
+    elkDirection: getElkDirectionForCanvasFlowDirection(flowDirection),
+    directional,
+    validEdges,
+    parentNodeIdByNodeId,
+    directEdgeEndpointIds,
+    edgeSubtreeNodeIds,
+    consumedEdgeIds: new Set<string>(),
+  }
+
   const rootChildren = R.pipe(
     input.nodeOrder,
     R.flatMap((nodeId) => {
@@ -628,22 +907,13 @@ export function createElkGraph(input: CanvasLayoutInput): ElkNode {
         return []
       }
 
-      return [
-        createElkNode(
-          input,
-          node,
-          directional,
-          directEdgeEndpointIds,
-          edgeSubtreeNodeIds,
-          false,
-        ),
-      ]
+      return [createElkNode(buildCtx, node, false, false)]
     }),
   )
 
-  const edges = validEdges.map((edge) =>
-    createElkEdge(edge, flowDirection, input.layoutOptions),
-  )
+  const edges = validEdges
+    .filter((edge) => !buildCtx.consumedEdgeIds.has(edge.id))
+    .map((edge) => createElkEdge(edge, flowDirection, input.layoutOptions))
 
   // Directional algorithms get Layered defaults as base + explicit direction.
   // Non-directional algorithms (radial, force) use only their own config —
@@ -851,31 +1121,61 @@ function clipEdgeRoutePoints(
   return clippedPoints
 }
 
+function collectElkEdges(
+  node: ElkNode,
+  owningOffset: CanvasPoint,
+  allFramesById: Record<NodeId, CanvasNodeFrame>,
+  out: Array<{ edge: ElkExtendedEdge; fallbackOffset: CanvasPoint }>,
+) {
+  const nodeOffset =
+    node.id === 'root'
+      ? { x: 0, y: 0 }
+      : {
+          x: owningOffset.x + (node.x ?? 0),
+          y: owningOffset.y + (node.y ?? 0),
+        }
+
+  for (const edge of node.edges ?? []) {
+    out.push({ edge, fallbackOffset: nodeOffset })
+  }
+
+  for (const child of node.children ?? []) {
+    collectElkEdges(child, nodeOffset, allFramesById, out)
+  }
+}
+
 /** Converts ELK layout output back into canvas node frames and clipped edge polylines. */
 export function createGraphLayoutResult(
   laidOutGraph: ElkNode,
 ): CanvasGraphLayoutResult {
-  const nodeFrames: Array<CanvasNodeFrame> = []
-  collectNodeFrames(laidOutGraph, { x: 0, y: 0 }, nodeFrames)
-  const nodeFramesById = R.indexBy(nodeFrames, R.prop('id'))
+  const allFrames: Array<CanvasNodeFrame> = []
+  collectNodeFrames(laidOutGraph, { x: 0, y: 0 }, allFrames)
+  const allFramesById = R.indexBy(allFrames, R.prop('id'))
+
+  const collectedEdges: Array<{
+    edge: ElkExtendedEdge
+    fallbackOffset: CanvasPoint
+  }> = []
+  collectElkEdges(laidOutGraph, { x: 0, y: 0 }, allFramesById, collectedEdges)
 
   const edgeRoutes = R.pipe(
-    laidOutGraph.edges ?? [],
-    R.flatMap((edge) => {
+    collectedEdges,
+    R.flatMap(({ edge, fallbackOffset }) => {
       // With INCLUDE_CHILDREN ELK re-homes an edge to the lowest common
-      // ancestor of its endpoints and reports the route relative to that
-      // container, so it has to be shifted back into canvas coordinates.
+      // ancestor of its endpoints (including virtual component wrappers) and
+      // reports the route relative to that container, so it has to be shifted
+      // back into canvas coordinates.
       const container =
         edge.container && edge.container !== laidOutGraph.id
-          ? nodeFramesById[edge.container]
+          ? allFramesById[edge.container]
           : undefined
       const offset = container
         ? { x: container.x, y: container.y }
-        : { x: 0, y: 0 }
+        : fallbackOffset
       const points = clipEdgeRoutePoints(
         edge,
         getSectionPoints(edge, offset),
-        nodeFramesById,
+        allFramesById,
       )
       if (points.length < 2 || !edge.id) return []
 
@@ -892,7 +1192,7 @@ export function createGraphLayoutResult(
   )
 
   return {
-    nodeFrames,
+    nodeFrames: allFrames.filter((frame) => !isVirtualElkNodeId(frame.id)),
     edgeRoutes,
   }
 }

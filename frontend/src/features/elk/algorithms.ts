@@ -9,6 +9,8 @@ export const ELK_ALGORITHMS: Record<LayoutAlgorithm, LayoutOptions> = {
     'elk.direction': 'RIGHT',
     'elk.edgeRouting': 'ORTHOGONAL',
     'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+    'elk.separateConnectedComponents': 'true',
+    'elk.aspectRatio': '1.55',
     'elk.padding': '[top=36,left=36,bottom=36,right=36]',
     'elk.spacing.nodeNode': '48',
     'elk.layered.spacing.nodeNodeBetweenLayers': '88',
