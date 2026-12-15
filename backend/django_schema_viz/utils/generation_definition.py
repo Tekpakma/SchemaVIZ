@@ -100,6 +100,23 @@ def _normalize_json_source(raw) -> dict | None:
         normalized["idField"] = raw.get("idField", raw.get("id_field"))
     if "displayField" in raw or "display_field" in raw:
         normalized["displayField"] = raw.get("displayField", raw.get("display_field"))
+    raw_cross_ref = raw.get("crossRef", raw.get("cross_ref"))
+    if isinstance(raw_cross_ref, list):
+        cross_refs = []
+        for entry in raw_cross_ref:
+            if isinstance(entry, dict):
+                cross_refs.append(
+                    {
+                        "path": entry.get("path"),
+                        "matchField": entry.get("matchField", entry.get("match_field")),
+                        "as": entry.get("as"),
+                    }
+                )
+            else:
+                cross_refs.append(entry)
+        normalized["crossRef"] = cross_refs
+    elif raw_cross_ref is not None:
+        normalized["crossRef"] = raw_cross_ref
     return normalized
 
 
@@ -124,6 +141,34 @@ def _normalize_match_group(raw) -> dict | None:
     return normalized
 
 
+VALID_AGGREGATE_OPS = frozenset({"count", "sum", "distinct"})
+
+
+def _normalize_child_aggregates(raw) -> list | None:
+    if not isinstance(raw, list):
+        return None
+    normalized: list = []
+    for item in raw:
+        if not isinstance(item, dict):
+            normalized.append(item)
+            continue
+        entry: dict = {
+            "as": item.get("as"),
+            "op": item.get("op"),
+        }
+        step_id = item.get("stepId", item.get("step_id"))
+        if step_id not in (None, ""):
+            entry["stepId"] = step_id
+        if item.get("field") not in (None, ""):
+            entry["field"] = item.get("field")
+        if "scale" in item and item.get("scale") is not None:
+            entry["scale"] = item.get("scale")
+        if "round" in item and item.get("round") is not None:
+            entry["round"] = item.get("round")
+        normalized.append(entry)
+    return normalized
+
+
 def _normalize_subtitle_fields(raw) -> list | None:
     if not isinstance(raw, list):
         return None
@@ -133,6 +178,9 @@ def _normalize_subtitle_fields(raw) -> list | None:
             normalized.append(item)
         elif isinstance(item, dict):
             entry: dict = {"field": item.get("field")}
+            of_field = item.get("ofField", item.get("of_field"))
+            if of_field not in (None, ""):
+                entry["ofField"] = of_field
             if "prefix" in item and item.get("prefix") is not None:
                 entry["prefix"] = item.get("prefix")
             if "suffix" in item and item.get("suffix") is not None:
@@ -155,6 +203,11 @@ def get_step_json_source(step: dict) -> dict | None:
 def get_step_match_group(step: dict) -> dict | None:
     raw = step.get("matchGroup", step.get("match_group"))
     return _normalize_match_group(raw) if isinstance(raw, dict) else None
+
+
+def get_step_child_aggregates(step: dict) -> list | None:
+    raw = step.get("childAggregates", step.get("child_aggregates"))
+    return _normalize_child_aggregates(raw) if isinstance(raw, list) else None
 
 
 def get_step_subtitle_fields(step: dict) -> list | None:
@@ -220,6 +273,13 @@ def normalize_generation_definition(definition: dict, user=None) -> dict:
                     _normalize_subtitle_fields(raw_subtitle)
                     if isinstance(raw_subtitle, list)
                     else raw_subtitle
+                )
+            if "childAggregates" in step or "child_aggregates" in step:
+                raw_aggs = step.get("childAggregates", step.get("child_aggregates"))
+                normalized_step["childAggregates"] = (
+                    _normalize_child_aggregates(raw_aggs)
+                    if isinstance(raw_aggs, list)
+                    else raw_aggs
                 )
             steps_by_id[step_id] = normalized_step
 
@@ -412,6 +472,30 @@ def validate_generation_definition(
                         raise GenerationStepValidationError(
                             f"definition.stepsById.{step_id}.jsonSource.{key_attr} must be a non-empty string."
                         )
+                if "crossRef" in json_source:
+                    cross_refs = json_source["crossRef"]
+                    if not isinstance(cross_refs, list):
+                        raise GenerationStepValidationError(
+                            f"definition.stepsById.{step_id}.jsonSource.crossRef must be a list."
+                        )
+                    for idx, cref in enumerate(cross_refs):
+                        if not isinstance(cref, dict):
+                            raise GenerationStepValidationError(
+                                f"definition.stepsById.{step_id}.jsonSource.crossRef[{idx}] must be an object."
+                            )
+                        for req_key in ("path", "as"):
+                            val = cref.get(req_key)
+                            if not isinstance(val, str) or not val.strip():
+                                raise GenerationStepValidationError(
+                                    f"definition.stepsById.{step_id}.jsonSource.crossRef[{idx}].{req_key} is required."
+                                )
+                        if cref.get("matchField") is not None and (
+                            not isinstance(cref.get("matchField"), str)
+                            or not cref["matchField"].strip()
+                        ):
+                            raise GenerationStepValidationError(
+                                f"definition.stepsById.{step_id}.jsonSource.crossRef[{idx}].matchField must be a non-empty string."
+                            )
                 expected_model = current_model
                 expected_model_ref = build_model_ref(expected_model)
                 if resolved_model_id != expected_model_ref:
@@ -555,3 +639,47 @@ def validate_generation_definition(
                     f"definition.stepsById.{step_id}.matchGroup.sourceField: "
                     f'"{source_field}" does not exist on "{build_model_ref(step_model)}".'
                 ) from exc
+
+    # Validate childAggregates declarations on group steps.
+    for step_id, step in steps_by_id.items():
+        if "childAggregates" not in step or step.get("childAggregates") is None:
+            continue
+        aggs = step.get("childAggregates")
+        if not isinstance(aggs, list):
+            raise GenerationStepValidationError(
+                f"definition.stepsById.{step_id}.childAggregates must be a list."
+            )
+        if not is_group_step(step):
+            raise GenerationStepValidationError(
+                f"definition.stepsById.{step_id}.childAggregates is only supported on visible group steps."
+            )
+        for idx, agg in enumerate(aggs):
+            if not isinstance(agg, dict):
+                raise GenerationStepValidationError(
+                    f"definition.stepsById.{step_id}.childAggregates[{idx}] must be an object."
+                )
+            as_name = agg.get("as")
+            if not isinstance(as_name, str) or not as_name.strip():
+                raise GenerationStepValidationError(
+                    f"definition.stepsById.{step_id}.childAggregates[{idx}].as is required."
+                )
+            op = agg.get("op")
+            if op not in VALID_AGGREGATE_OPS:
+                raise GenerationStepValidationError(
+                    f"definition.stepsById.{step_id}.childAggregates[{idx}].op must be one of: "
+                    f"{', '.join(sorted(VALID_AGGREGATE_OPS))}."
+                )
+            target_child_step = agg.get("stepId")
+            if target_child_step is not None and (
+                not isinstance(target_child_step, str)
+                or target_child_step not in steps_by_id
+            ):
+                raise GenerationStepValidationError(
+                    f"definition.stepsById.{step_id}.childAggregates[{idx}].stepId must reference an existing step."
+                )
+            if op in ("sum", "distinct"):
+                agg_field = agg.get("field")
+                if not isinstance(agg_field, str) or not agg_field.strip():
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.childAggregates[{idx}].field is required for op={op!r}."
+                    )

@@ -27,6 +27,7 @@ from .generation_definition import (
     build_model_ref,
     breaks_out_of_group,
     get_definition_steps_by_id,
+    get_step_child_aggregates,
     get_step_group_mode,
     get_step_json_source,
     get_step_match_group,
@@ -144,6 +145,7 @@ class GenerationEngine:
             result=result,
         )
         self._resolve_match_groups(result)
+        self._resolve_child_aggregates(result)
         self._resolve_pending_references(result)
         if self.auto_link_references:
             self._resolve_auto_references(result)
@@ -356,13 +358,25 @@ class GenerationEngine:
                     if isinstance(chosen, str) and chosen.strip():
                         parts.append(chosen.strip())
                     continue
+                prefix = str(spec.get("prefix") or "")
+                suffix = str(spec.get("suffix") or "")
+                of_field = spec.get("ofField")
+                if isinstance(of_field, str) and of_field.strip():
+                    denom = cls._lookup_dotted(data, of_field)
+                    val_text = "" if val is None else str(val).strip()
+                    denom_text = "" if denom is None else str(denom).strip()
+                    if val_text and denom_text:
+                        parts.append(f"{prefix}{val_text}/{denom_text}{suffix}")
+                    elif denom_text:
+                        parts.append(f"{prefix}{denom_text}{suffix}")
+                    elif val_text:
+                        parts.append(f"{prefix}{val_text}{suffix}")
+                    continue
                 if val is None:
                     continue
                 text = str(val).strip()
                 if not text:
                     continue
-                prefix = str(spec.get("prefix") or "")
-                suffix = str(spec.get("suffix") or "")
                 parts.append(f"{prefix}{text}{suffix}")
         return " · ".join(parts) if parts else None
 
@@ -407,6 +421,42 @@ class GenerationEngine:
         key_field = json_source.get("keyField") or "key"
         id_field = json_source.get("idField")
         display_field = json_source.get("displayField")
+        cross_refs = json_source.get("crossRef") or []
+
+        # Precompute reverse-index cross-references from sibling JSON maps
+        # (e.g. {"m11": [{"clusterName": "cl01"}]} -> {"cl01": ["m11"]}).
+        cross_ref_indexes: list[tuple[str, dict[str, list[str]]]] = []
+        if isinstance(raw_value, dict) and isinstance(cross_refs, list):
+            for cref in cross_refs:
+                if not isinstance(cref, dict):
+                    continue
+                cref_path = cref.get("path")
+                as_name = cref.get("as")
+                match_field = cref.get("matchField")
+                if not isinstance(cref_path, str) or not isinstance(as_name, str):
+                    continue
+                cref_map = self._lookup_dotted(raw_value, cref_path)
+                if not isinstance(cref_map, dict):
+                    continue
+                index: dict[str, list[str]] = {}
+                for tag_key, entries in cref_map.items():
+                    tag_str = str(tag_key).strip()
+                    if not tag_str:
+                        continue
+                    entry_list = entries if isinstance(entries, list) else [entries]
+                    for entry in entry_list:
+                        if isinstance(entry, dict) and match_field:
+                            m_val = entry.get(match_field)
+                        elif isinstance(entry, str):
+                            m_val = entry
+                        else:
+                            m_val = None
+                        if m_val not in (None, ""):
+                            bucket = index.setdefault(str(m_val), [])
+                            if tag_str not in bucket:
+                                bucket.append(tag_str)
+                cross_ref_indexes.append((as_name, index))
+
         items: list[tuple[str, dict]] = []
 
         if isinstance(target_value, dict):
@@ -417,6 +467,10 @@ class GenerationEngine:
                     item_fields.setdefault(key_field, key_str)
                 else:
                     item_fields = {key_field: key_str, "value": entry}
+                for as_name, index in cross_ref_indexes:
+                    matched_tags = index.get(key_str)
+                    if matched_tags:
+                        item_fields[as_name] = ", ".join(matched_tags)
                 item_id = (
                     str(item_fields[id_field])
                     if id_field and item_fields.get(id_field) not in (None, "")
@@ -434,6 +488,11 @@ class GenerationEngine:
                     if id_field and item_fields.get(id_field) not in (None, "")
                     else str(idx)
                 )
+                lookup_key = str(item_fields.get(key_field) or item_id)
+                for as_name, index in cross_ref_indexes:
+                    matched_tags = index.get(lookup_key)
+                    if matched_tags:
+                        item_fields[as_name] = ", ".join(matched_tags)
                 items.append((item_id, item_fields))
         else:
             return
@@ -696,6 +755,97 @@ class GenerationEngine:
                         result=result,
                     )
 
+    def _resolve_child_aggregates(self, result: GenerationResult) -> None:
+        """Compute declarative ``childAggregates`` on group nodes and refresh ``$subtitle``."""
+        steps_with_aggs = [
+            (step_id, step, aggs)
+            for step_id, step in self.steps_by_id.items()
+            if isinstance(step, dict)
+            and (aggs := get_step_child_aggregates(step)) is not None
+        ]
+        if not steps_with_aggs:
+            return
+
+        # Build parent -> direct children adjacency so nested descendants resolve cleanly.
+        children_by_parent: dict[str, list[GeneratedNode]] = {}
+        for node in result.nodes:
+            if node.parent_id is not None:
+                children_by_parent.setdefault(node.parent_id, []).append(node)
+
+        def _collect_descendants(group_id: str) -> list[GeneratedNode]:
+            found: list[GeneratedNode] = []
+            stack = list(children_by_parent.get(group_id, ()))
+            seen: set[str] = set()
+            while stack:
+                child = stack.pop()
+                if child.id in seen:
+                    continue
+                seen.add(child.id)
+                found.append(child)
+                stack.extend(children_by_parent.get(child.id, ()))
+            return found
+
+        for step_id, step, aggs in steps_with_aggs:
+            subtitle_fields = get_step_subtitle_fields(step)
+            for group_node in result.nodes:
+                if not group_node.is_group or step_id not in group_node.step_ui_ids:
+                    continue
+                descendants = _collect_descendants(group_node.id)
+                for agg in aggs:
+                    as_name = agg["as"]
+                    op = agg["op"]
+                    filter_step_id = agg.get("stepId")
+                    matching = (
+                        [n for n in descendants if filter_step_id in n.step_ui_ids]
+                        if filter_step_id
+                        else [n for n in descendants if not n.is_group]
+                    )
+                    if op == "count":
+                        group_node.fields[as_name] = len(matching)
+                    elif op == "sum":
+                        field_path = agg["field"]
+                        total = 0.0
+                        for child in matching:
+                            raw = self._lookup_dotted(child.fields, field_path)
+                            if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+                                total += float(raw)
+                            elif isinstance(raw, str):
+                                try:
+                                    total += float(raw)
+                                except ValueError:
+                                    pass
+                        scale = agg.get("scale")
+                        if isinstance(scale, (int, float)) and not isinstance(scale, bool):
+                            total *= float(scale)
+                        round_digits = agg.get("round")
+                        if isinstance(round_digits, int):
+                            total = round(total, round_digits)
+                            if round_digits <= 0:
+                                group_node.fields[as_name] = int(total)
+                            else:
+                                group_node.fields[as_name] = total
+                        else:
+                            group_node.fields[as_name] = (
+                                int(total) if total.is_integer() else total
+                            )
+                    elif op == "distinct":
+                        field_path = agg["field"]
+                        vals: list[str] = []
+                        for child in matching:
+                            raw = self._lookup_dotted(child.fields, field_path)
+                            if raw is not None:
+                                text = str(raw).strip()
+                                if text and text not in vals:
+                                    vals.append(text)
+                        group_node.fields[as_name] = ", ".join(sorted(vals))
+
+                if subtitle_fields:
+                    refreshed = self._format_subtitle(group_node.fields, subtitle_fields)
+                    if refreshed:
+                        group_node.fields["$subtitle"] = refreshed
+                    else:
+                        group_node.fields.pop("$subtitle", None)
+
     def preview_structure(self) -> GenerationResult:
         self._seen_keys.clear()
         self._seen_edge_keys.clear()
@@ -850,11 +1000,10 @@ class GenerationEngine:
                     queryset_scope=scope_queryset,
                 )
                 fields_data.update(resolved)
-            subtitle = self._format_subtitle(
-                fields_data, get_step_subtitle_fields(step)
-            )
-            if subtitle:
-                fields_data["$subtitle"] = subtitle
+            subtitle_fields = get_step_subtitle_fields(step)
+            if subtitle_fields:
+                subtitle = self._format_subtitle(fields_data, subtitle_fields)
+                fields_data["$subtitle"] = subtitle or ""
             style_template_id = step.get(
                 "style_template_id", step.get("styleTemplateId")
             )
@@ -1188,6 +1337,44 @@ class GenerationEngine:
                 continue
             for step in steps:
                 _attach(step, state)
+
+        # Also collect dotted relation paths referenced by subtitleFields and childAggregates.
+        for step in self.steps_by_id.values():
+            if not isinstance(step, dict):
+                continue
+            model_ref = step.get("resolvedModelId") or step.get("resolved_model_id")
+            if isinstance(model_ref, str) and model_ref:
+                subtitle_fields = get_step_subtitle_fields(step)
+                if subtitle_fields:
+                    for spec in subtitle_fields:
+                        if isinstance(spec, str) and "." in spec:
+                            paths_by_model.setdefault(model_ref, set()).add(spec)
+                        elif isinstance(spec, dict):
+                            for key in ("field", "ofField"):
+                                fpath = spec.get(key)
+                                if isinstance(fpath, str) and "." in fpath:
+                                    paths_by_model.setdefault(model_ref, set()).add(fpath)
+
+            aggs = get_step_child_aggregates(step)
+            if aggs:
+                for agg in aggs:
+                    fpath = agg.get("field")
+                    target_step_id = agg.get("stepId")
+                    if not isinstance(fpath, str) or "." not in fpath:
+                        continue
+                    target_steps = (
+                        [self.steps_by_id.get(target_step_id)]
+                        if isinstance(target_step_id, str)
+                        else list(self.steps_by_id.values())
+                    )
+                    for target_step in target_steps:
+                        if not isinstance(target_step, dict):
+                            continue
+                        t_ref = target_step.get("resolvedModelId") or target_step.get(
+                            "resolved_model_id"
+                        )
+                        if isinstance(t_ref, str) and t_ref:
+                            paths_by_model.setdefault(t_ref, set()).add(fpath)
 
         return paths_by_model
 

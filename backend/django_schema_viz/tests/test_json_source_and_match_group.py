@@ -421,3 +421,126 @@ class JsonSourceAndMatchGroupTests(TestCase):
         )
         with self.assertRaises(GenerationStepValidationError):
             validate_generation_definition("infrastructure.BusinessGroup", bad_match_target, user=self.user)
+
+    def test_child_aggregates_cross_ref_and_ratio_subtitles(self):
+        """childAggregates computes count/sum/distinct over matched descendants and feeds ofField ratios."""
+        self.bg.description = json.dumps(
+            {
+                "clusterMap": {
+                    "c023-muce-cl01": {
+                        "clusterId": "domain-c8",
+                        "cntHosts": 8,
+                        "sumCores": 320,
+                        "sumMemory": 6141,
+                    },
+                    "c023-muce-cl02": {
+                        "clusterId": "domain-c2001",
+                        "cntHosts": 4,
+                        "sumCores": 768,
+                        "sumMemory": 49151,
+                    },
+                },
+                "availableHardwareTypes": {
+                    "m11": [{"clusterName": "c023-muce-cl01"}],
+                    "m15": [{"clusterName": "c023-muce-cl02"}],
+                    "m25": [{"clusterName": "c023-muce-cl02"}],
+                },
+            }
+        )
+        self.bg.save(update_fields=["description"])
+        # Store numeric specs inside tags JSON so we can also test dotted sum + scale + round
+        self.srv1.tags = {"cpu": 32, "ramMb": 262144}
+        self.srv1.save(update_fields=["tags"])
+
+        definition = normalize_generation_definition(
+            {
+                "rootStepId": "bg",
+                "stepsById": {
+                    "bg": {
+                        "id": "bg",
+                        "parentId": None,
+                        "childIds": ["clusters", "servers"],
+                        "relationship": None,
+                        "resolvedModelId": "infrastructure.BusinessGroup",
+                        "groupMode": "group",
+                        "label": "Business Group",
+                    },
+                    "clusters": {
+                        "id": "clusters",
+                        "parentId": "bg",
+                        "childIds": [],
+                        "relationship": None,
+                        "resolvedModelId": "infrastructure.BusinessGroup",
+                        "groupMode": "group",
+                        "keepEmptyGroups": True,
+                        "label": "Compute Cluster",
+                        "jsonSource": {
+                            "field": "description",
+                            "path": "clusterMap",
+                            "keyField": "name",
+                            "idField": "clusterId",
+                            "displayField": "name",
+                            "crossRef": [
+                                {
+                                    "path": "availableHardwareTypes",
+                                    "matchField": "clusterName",
+                                    "as": "hardwareTypes",
+                                }
+                            ],
+                        },
+                        "childAggregates": [
+                            {"as": "vmCount", "op": "count", "stepId": "servers"},
+                            {"as": "usedCores", "op": "sum", "stepId": "servers", "field": "tags.cpu"},
+                            {
+                                "as": "usedRamGb",
+                                "op": "sum",
+                                "stepId": "servers",
+                                "field": "tags.ramMb",
+                                "scale": 1 / 1024,
+                                "round": 0,
+                            },
+                            {"as": "zones", "op": "distinct", "stepId": "servers", "field": "subnet.availability_zone"},
+                        ],
+                        "subtitleFields": [
+                            {"field": "vmCount", "suffix": " VMs"},
+                            {"field": "usedCores", "ofField": "sumCores", "suffix": " Cores"},
+                            {"field": "usedRamGb", "ofField": "sumMemory", "suffix": " GB"},
+                            {"field": "hardwareTypes", "prefix": "HW: "},
+                            {"field": "zones", "prefix": "AZ: "},
+                        ],
+                    },
+                    "servers": {
+                        "id": "servers",
+                        "parentId": "bg",
+                        "childIds": [],
+                        "relationship": "servers",
+                        "resolvedModelId": "infrastructure.Server",
+                        "groupMode": "none",
+                        "label": "Server",
+                        "matchGroup": {
+                            "targetStepId": "clusters",
+                            "targetField": "name",
+                            "sourceField": "instance_type",
+                        },
+                    },
+                },
+            },
+            user=self.user,
+        )
+        validate_generation_definition("infrastructure.BusinessGroup", definition, user=self.user)
+
+        result = GenerationEngine(
+            root_model="infrastructure.BusinessGroup",
+            definition=definition,
+            user=self.user,
+        ).execute(record_pk=str(self.bg.pk))
+
+        clusters = {n.display_name: n for n in result.nodes if "clusters" in n.step_ui_ids}
+        self.assertEqual(
+            clusters["c023-muce-cl01"].fields["$subtitle"],
+            "1 VMs · 32/320 Cores · 256/6141 GB · HW: m11 · AZ: zone-a",
+        )
+        self.assertEqual(
+            clusters["c023-muce-cl02"].fields["$subtitle"],
+            "0 VMs · 0/768 Cores · 0/49151 GB · HW: m15, m25",
+        )
