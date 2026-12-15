@@ -120,6 +120,8 @@ export type CanvasNodeStyleOverrides = {
   groupCategory?: string
   /** Plain record title for Konva-native group headers. */
   groupTitle?: string
+  /** Optional second-line metadata / capacity summary for Konva-native group headers. */
+  groupSubtitle?: string
 }
 
 // ---------------------------------------------------------------------------

@@ -702,4 +702,46 @@ describe('generation preview graph', () => {
     expect(srvNode?.height).toBe(84)
     expect(flvNode?.html).toContain('16 GB')
   })
+
+  it('maps $subtitle on group nodes into groupSubtitle and expands header height', () => {
+    const response = createGenerationResponse()
+    response.result.nodes = [
+      {
+        id: 'bg:1',
+        appLabel: 'configdb',
+        modelName: 'businessgroup',
+        recordPk: '1',
+        label: 'Business Group',
+        displayName: 'fci0411',
+        fields: {},
+        styleTemplateId: null,
+        parentId: null,
+        isGroup: true,
+        stepUiIds: ['bg'],
+      },
+      {
+        id: 'cluster:cl01',
+        appLabel: 'configdb',
+        modelName: 'cluster',
+        recordPk: '519:domain-c8',
+        label: 'Compute Cluster',
+        displayName: 'c023-muce-cl01',
+        fields: {
+          $subtitle: '8 Hosts · 320 Cores · 6141 GB · Zone A · Zone B',
+        },
+        styleTemplateId: null,
+        parentId: 'bg:1',
+        isGroup: true,
+        stepUiIds: ['fci_cluster'],
+      },
+    ]
+
+    const graph = getGenerationPreviewCanvasGraph(response)
+    const clusterNode = graph.nodes.find((n) => n.id === 'cluster:cl01')
+    expect(clusterNode?.styleOverrides?.groupSubtitle).toBe(
+      '8 Hosts · 320 Cores · 6141 GB · Zone A · Zone B',
+    )
+    expect(clusterNode?.contentHeight).toBe(42)
+    expect(clusterNode?.width).toBeGreaterThanOrEqual(280)
+  })
 })

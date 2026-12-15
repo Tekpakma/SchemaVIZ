@@ -703,6 +703,11 @@ export function getGenerationPreviewCanvasGraph(
         getDraftAccent(recipeDraft) ?? getRecipeAccent(recipe, recipeModel)
       const label = node.displayName || node.label || ''
       const category = resolveGroupCategory(recipeModel, node)
+      const rawSubtitle = node.fields?.['$subtitle']
+      const groupSubtitle =
+        typeof rawSubtitle === 'string' && rawSubtitle.trim().length > 0
+          ? rawSubtitle.trim()
+          : undefined
       const labelContent = getGroupLabelContent({
         category,
         draft: recipeDraft,
@@ -714,9 +719,13 @@ export function getGenerationPreviewCanvasGraph(
       const groupVariant = inferGroupVariant(node, recipeDraft)
       const groupHeaderHeight = usesCustomGroupHtml
         ? GENERATION_GROUP_LABEL_HEIGHT
-        : groupVariant === 'tenant'
-          ? 32
-          : 28
+        : groupSubtitle
+          ? groupVariant === 'tenant'
+            ? 46
+            : 42
+          : groupVariant === 'tenant'
+            ? 32
+            : 28
       const groupStyleOverrides: CanvasNodeStyleOverrides = {
         ...(recipeAccent ? { borderColor: recipeAccent } : {}),
         ...(!usesCustomGroupHtml
@@ -724,9 +733,16 @@ export function getGenerationPreviewCanvasGraph(
               groupVariant,
               groupTitle: label,
               ...(category ? { groupCategory: category } : {}),
+              ...(groupSubtitle ? { groupSubtitle } : {}),
             }
           : {}),
       }
+      const initialGroupWidth = groupSubtitle
+        ? Math.max(
+            BUILDER_PREVIEW_GROUP_MIN_WIDTH,
+            Math.min(380, Math.ceil(groupSubtitle.length * 5.8 + 46)),
+          )
+        : BUILDER_PREVIEW_GROUP_MIN_WIDTH
 
       groupNodes.push({
         id: node.id,
@@ -739,7 +755,7 @@ export function getGenerationPreviewCanvasGraph(
         ...(node.parentId ? { parentGroupId: node.parentId } : {}),
         x: node.parentId ? 0 : x,
         y: 0,
-        width: BUILDER_PREVIEW_GROUP_MIN_WIDTH,
+        width: initialGroupWidth,
         height: BUILDER_PREVIEW_GROUP_MIN_HEIGHT,
         lexicalJson: labelContent.lexicalJson,
         html: labelContent.html,

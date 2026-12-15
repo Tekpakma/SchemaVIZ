@@ -155,6 +155,10 @@ function createNodeData(
     data.groupCategory = node.styleOverrides.groupCategory
   }
 
+  if (node.styleOverrides?.groupSubtitle) {
+    data.groupSubtitle = node.styleOverrides.groupSubtitle
+  }
+
   return data
 }
 

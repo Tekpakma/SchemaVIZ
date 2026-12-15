@@ -190,6 +190,20 @@ export function resolveGroupLayoutOptions(
   const strategy = resolveEffectiveStrategy(policy, hasInternalEdges)
   const topPadding = getGroupTopPadding(group, policy)
 
+  const subtitleMinOptions: LayoutOptions = {}
+  if (group.styleOverrides?.groupSubtitle) {
+    const minW = Math.min(
+      380,
+      Math.max(
+        220,
+        Math.ceil(group.styleOverrides.groupSubtitle.length * 5.8 + 46),
+      ),
+    )
+    const minH = Math.max(96, topPadding + policy.padding.bottom + 24)
+    subtitleMinOptions['elk.nodeSize.constraints'] = 'MINIMUM_SIZE'
+    subtitleMinOptions['elk.nodeSize.minimum'] = `(${minW}, ${minH})`
+  }
+
   if (strategy === 'nested') {
     return {
       strategy,
@@ -201,6 +215,7 @@ export function resolveGroupLayoutOptions(
         'elk.layered.spacing.nodeNodeBetweenLayers': '64',
         'elk.layered.spacing.edgeNodeBetweenLayers': '24',
         'elk.layered.spacing.edgeEdgeBetweenLayers': '16',
+        ...subtitleMinOptions,
       },
     }
   }
@@ -212,6 +227,7 @@ export function resolveGroupLayoutOptions(
     'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
     'elk.padding': getGroupPaddingOption(topPadding, policy),
     'elk.spacing.nodeNode': String(policy.gapX),
+    ...subtitleMinOptions,
   }
 
   // rectpacking honors aspectRatio; other algorithms ignore it.

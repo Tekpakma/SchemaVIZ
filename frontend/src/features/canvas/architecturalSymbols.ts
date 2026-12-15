@@ -669,10 +669,12 @@ export function drawArchitecturalGroupSurface(
   variant: CanvasGroupVariant,
   title: string,
   category?: string,
+  subtitle?: string,
 ) {
   const p = PALETTES[theme]
   const fontFamily = resolveUiFontFamily()
   const cleanTitle = title.trim()
+  const cleanSubtitle = subtitle?.trim() ?? ''
   const cleanCategory =
     category?.trim() &&
     category.trim().toLowerCase() !== cleanTitle.toLowerCase()
@@ -782,6 +784,15 @@ export function drawArchitecturalGroupSurface(
       ctx.textAlign = 'right'
       ctx.fillText(cleanCategory, w - 10, badgeSize / 2 + 1)
     }
+  }
+
+  if (cleanSubtitle && w > 90 && h > 44) {
+    const subX = variant === 'tenant' ? 36 : 33
+    const subY = variant === 'tenant' ? 35 : 32
+    ctx.font = `500 9.5px ${fontFamily}`
+    ctx.fillStyle = p.textMuted
+    ctx.textAlign = 'left'
+    ctx.fillText(cleanSubtitle, subX, subY, Math.max(40, w - subX - 10))
   }
 
   ctx.restore()

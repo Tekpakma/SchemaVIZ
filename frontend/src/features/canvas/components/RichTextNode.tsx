@@ -63,6 +63,7 @@ type RichTextNodeSurfaceProps = {
   groupVariant?: CanvasGroupVariant
   groupTitle?: string
   groupCategory?: string
+  groupSubtitle?: string
   theme: ResolvedTheme
 }
 
@@ -377,6 +378,7 @@ const RichTextNodeSurface = memo(function RichTextNodeSurface({
   groupVariant,
   groupTitle,
   groupCategory,
+  groupSubtitle,
   theme,
 }: RichTextNodeSurfaceProps) {
   // 1. Konva-native COSMOS Swiss-Grid architectural group container
@@ -396,6 +398,7 @@ const RichTextNodeSurface = memo(function RichTextNodeSurface({
             groupVariant ?? 'zone',
             groupTitle,
             groupCategory,
+            groupSubtitle,
           )
         }}
         hitFunc={(context, shape) => {
@@ -776,6 +779,7 @@ export const RichTextNode = memo(function RichTextNode({
         groupVariant={isGroup ? node.styleOverrides?.groupVariant : undefined}
         groupTitle={isGroup ? node.styleOverrides?.groupTitle : undefined}
         groupCategory={isGroup ? node.styleOverrides?.groupCategory : undefined}
+        groupSubtitle={isGroup ? node.styleOverrides?.groupSubtitle : undefined}
         theme={resolvedTheme}
       />
       {(isSelected ||
