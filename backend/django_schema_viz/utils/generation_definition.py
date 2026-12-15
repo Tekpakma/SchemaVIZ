@@ -86,6 +86,82 @@ def normalize_model_ref(model_ref, user=None):
         return model_ref
 
 
+def _normalize_json_source(raw) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    normalized: dict = {
+        "field": raw.get("field"),
+    }
+    if "path" in raw and raw.get("path") not in (None, ""):
+        normalized["path"] = raw.get("path")
+    if "keyField" in raw or "key_field" in raw:
+        normalized["keyField"] = raw.get("keyField", raw.get("key_field"))
+    if "idField" in raw or "id_field" in raw:
+        normalized["idField"] = raw.get("idField", raw.get("id_field"))
+    if "displayField" in raw or "display_field" in raw:
+        normalized["displayField"] = raw.get("displayField", raw.get("display_field"))
+    return normalized
+
+
+def _normalize_match_group(raw) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    normalized: dict = {
+        "targetStepId": raw.get("targetStepId", raw.get("target_step_id")),
+        "targetField": raw.get("targetField", raw.get("target_field", "$display")),
+        "sourceField": raw.get("sourceField", raw.get("source_field")),
+    }
+    source_rel = raw.get("sourceRelation", raw.get("source_relation"))
+    if source_rel not in (None, ""):
+        normalized["sourceRelation"] = source_rel
+    source_filter = raw.get("sourceFilter", raw.get("source_filter"))
+    if source_filter not in (None, {}):
+        normalized["sourceFilter"] = source_filter
+    if "caseInsensitive" in raw or "case_insensitive" in raw:
+        normalized["caseInsensitive"] = bool(
+            raw.get("caseInsensitive", raw.get("case_insensitive", True))
+        )
+    return normalized
+
+
+def _normalize_subtitle_fields(raw) -> list | None:
+    if not isinstance(raw, list):
+        return None
+    normalized: list = []
+    for item in raw:
+        if isinstance(item, str):
+            normalized.append(item)
+        elif isinstance(item, dict):
+            entry: dict = {"field": item.get("field")}
+            if "prefix" in item and item.get("prefix") is not None:
+                entry["prefix"] = item.get("prefix")
+            if "suffix" in item and item.get("suffix") is not None:
+                entry["suffix"] = item.get("suffix")
+            if "whenTrue" in item or "when_true" in item:
+                entry["whenTrue"] = item.get("whenTrue", item.get("when_true"))
+            if "whenFalse" in item or "when_false" in item:
+                entry["whenFalse"] = item.get("whenFalse", item.get("when_false"))
+            normalized.append(entry)
+        else:
+            normalized.append(item)
+    return normalized
+
+
+def get_step_json_source(step: dict) -> dict | None:
+    raw = step.get("jsonSource", step.get("json_source"))
+    return _normalize_json_source(raw) if isinstance(raw, dict) else None
+
+
+def get_step_match_group(step: dict) -> dict | None:
+    raw = step.get("matchGroup", step.get("match_group"))
+    return _normalize_match_group(raw) if isinstance(raw, dict) else None
+
+
+def get_step_subtitle_fields(step: dict) -> list | None:
+    raw = step.get("subtitleFields", step.get("subtitle_fields"))
+    return _normalize_subtitle_fields(raw) if isinstance(raw, list) else None
+
+
 def normalize_generation_definition(definition: dict, user=None) -> dict:
     if not isinstance(definition, dict):
         return definition
@@ -123,6 +199,27 @@ def normalize_generation_definition(definition: dict, user=None) -> dict:
             if "keepEmptyGroups" in step or "keep_empty_groups" in step:
                 normalized_step["keepEmptyGroups"] = bool(
                     step.get("keepEmptyGroups", step.get("keep_empty_groups", False))
+                )
+            if "jsonSource" in step or "json_source" in step:
+                raw_json_source = step.get("jsonSource", step.get("json_source"))
+                normalized_step["jsonSource"] = (
+                    _normalize_json_source(raw_json_source)
+                    if isinstance(raw_json_source, dict)
+                    else raw_json_source
+                )
+            if "matchGroup" in step or "match_group" in step:
+                raw_match_group = step.get("matchGroup", step.get("match_group"))
+                normalized_step["matchGroup"] = (
+                    _normalize_match_group(raw_match_group)
+                    if isinstance(raw_match_group, dict)
+                    else raw_match_group
+                )
+            if "subtitleFields" in step or "subtitle_fields" in step:
+                raw_subtitle = step.get("subtitleFields", step.get("subtitle_fields"))
+                normalized_step["subtitleFields"] = (
+                    _normalize_subtitle_fields(raw_subtitle)
+                    if isinstance(raw_subtitle, list)
+                    else raw_subtitle
                 )
             steps_by_id[step_id] = normalized_step
 
@@ -168,6 +265,31 @@ def validate_generation_definition(
 
     visited: set[str] = set()
     visiting: set[str] = set()
+    resolved_models_by_step: dict[str, object] = {}
+
+    def _validate_subtitle_fields(step_id: str, subtitle_fields) -> None:
+        if subtitle_fields is None:
+            return
+        if not isinstance(subtitle_fields, list):
+            raise GenerationStepValidationError(
+                f"definition.stepsById.{step_id}.subtitleFields must be a list."
+            )
+        for idx, item in enumerate(subtitle_fields):
+            if isinstance(item, str):
+                if not item.strip():
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.subtitleFields[{idx}] must not be empty."
+                    )
+            elif isinstance(item, dict):
+                field_name = item.get("field")
+                if not isinstance(field_name, str) or not field_name.strip():
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.subtitleFields[{idx}].field must be a non-empty string."
+                    )
+            else:
+                raise GenerationStepValidationError(
+                    f"definition.stepsById.{step_id}.subtitleFields[{idx}] must be a string or object."
+                )
 
     def visit(step_id: str, current_model, *, is_root: bool) -> None:
         if step_id in visiting:
@@ -222,7 +344,10 @@ def validate_generation_definition(
                 f"definition.stepsById.{step_id}.resolvedModelId is required."
             )
 
+        _validate_subtitle_fields(step_id, step.get("subtitleFields"))
+
         parent_id = step.get("parentId")
+        has_json_source = "jsonSource" in step and step.get("jsonSource") is not None
 
         if is_root:
             if parent_id not in (None, ""):
@@ -232,6 +357,10 @@ def validate_generation_definition(
             if step.get("relationship") not in (None, ""):
                 raise GenerationStepValidationError(
                     f"definition.stepsById.{step_id}.relationship must be empty for the root step."
+                )
+            if has_json_source:
+                raise GenerationStepValidationError(
+                    f"definition.stepsById.{step_id}.jsonSource is not supported on the root step."
                 )
             if resolved_model_id != canonical_root_model_ref:
                 raise GenerationStepValidationError(
@@ -247,33 +376,77 @@ def validate_generation_definition(
                 raise GenerationStepValidationError(
                     f"definition.stepsById.{step_id}.parentId must reference an existing step."
                 )
-            relationship = step.get("relationship")
-            if not isinstance(relationship, str) or not relationship:
-                raise GenerationStepValidationError(
-                    f"definition.stepsById.{step_id}.relationship is required."
-                )
 
-            try:
-                expected_model = resolve_related_model(
-                    current_model, relationship, user=user
-                )
-            except GenerationStepValidationError as exc:
-                raise GenerationStepValidationError(
-                    f"definition.stepsById.{step_id}.relationship: {exc}"
-                ) from exc
-            expected_model_ref = build_model_ref(expected_model)
-            if resolved_model_id != expected_model_ref:
-                raise GenerationStepValidationError(
-                    f"definition.stepsById.{step_id}.resolvedModelId must be "
-                    f'"{expected_model_ref}".'
-                )
+            if has_json_source:
+                json_source = step.get("jsonSource")
+                if not isinstance(json_source, dict):
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.jsonSource must be an object."
+                    )
+                field_name = json_source.get("field")
+                if not isinstance(field_name, str) or not field_name.strip():
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.jsonSource.field is required."
+                    )
+                try:
+                    field_obj = current_model._meta.get_field(field_name)
+                except Exception as exc:
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.jsonSource.field: "
+                        f'"{field_name}" does not exist on "{build_model_ref(current_model)}".'
+                    ) from exc
+                if getattr(field_obj, "is_relation", False):
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.jsonSource.field: "
+                        f'"{field_name}" must be a concrete data field, not a relation.'
+                    )
+                if "path" in json_source and not isinstance(json_source["path"], str):
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.jsonSource.path must be a string."
+                    )
+                for key_attr in ("keyField", "idField", "displayField"):
+                    if key_attr in json_source and (
+                        not isinstance(json_source[key_attr], str)
+                        or not json_source[key_attr].strip()
+                    ):
+                        raise GenerationStepValidationError(
+                            f"definition.stepsById.{step_id}.jsonSource.{key_attr} must be a non-empty string."
+                        )
+                expected_model = current_model
+                expected_model_ref = build_model_ref(expected_model)
+                if resolved_model_id != expected_model_ref:
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.resolvedModelId must be "
+                        f'"{expected_model_ref}".'
+                    )
+            else:
+                relationship = step.get("relationship")
+                if not isinstance(relationship, str) or not relationship:
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.relationship is required."
+                    )
 
-            try:
-                validate_step_filter(expected_model, step.get("filter"))
-            except GenerationStepValidationError as exc:
-                raise GenerationStepValidationError(
-                    f"definition.stepsById.{step_id}.filter: {exc}"
-                ) from exc
+                try:
+                    expected_model = resolve_related_model(
+                        current_model, relationship, user=user
+                    )
+                except GenerationStepValidationError as exc:
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.relationship: {exc}"
+                    ) from exc
+                expected_model_ref = build_model_ref(expected_model)
+                if resolved_model_id != expected_model_ref:
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.resolvedModelId must be "
+                        f'"{expected_model_ref}".'
+                    )
+
+                try:
+                    validate_step_filter(expected_model, step.get("filter"))
+                except GenerationStepValidationError as exc:
+                    raise GenerationStepValidationError(
+                        f"definition.stepsById.{step_id}.filter: {exc}"
+                    ) from exc
 
             parent = steps_by_id[parent_id]
             parent_child_ids = parent.get("childIds", [])
@@ -283,6 +456,8 @@ def validate_generation_definition(
                 )
 
             next_model = expected_model
+
+        resolved_models_by_step[step_id] = next_model
 
         for child_id in child_ids:
             if not isinstance(child_id, str) or child_id not in steps_by_id:
@@ -310,3 +485,73 @@ def validate_generation_definition(
             + ", ".join(unreachable)
             + "."
         )
+
+    # Validate matchGroup references once every step's model is resolved.
+    for step_id, step in steps_by_id.items():
+        if "matchGroup" not in step or step.get("matchGroup") is None:
+            continue
+        match_group = step.get("matchGroup")
+        if not isinstance(match_group, dict):
+            raise GenerationStepValidationError(
+                f"definition.stepsById.{step_id}.matchGroup must be an object."
+            )
+        target_step_id = match_group.get("targetStepId")
+        if not isinstance(target_step_id, str) or target_step_id not in steps_by_id:
+            raise GenerationStepValidationError(
+                f"definition.stepsById.{step_id}.matchGroup.targetStepId must reference an existing step."
+            )
+        if not is_group_step(steps_by_id[target_step_id]):
+            raise GenerationStepValidationError(
+                f"definition.stepsById.{step_id}.matchGroup.targetStepId must reference a visible group step."
+            )
+        target_field = match_group.get("targetField", "$display")
+        if not isinstance(target_field, str) or not target_field.strip():
+            raise GenerationStepValidationError(
+                f"definition.stepsById.{step_id}.matchGroup.targetField must be a non-empty string."
+            )
+        source_field = match_group.get("sourceField")
+        if not isinstance(source_field, str) or not source_field.strip():
+            raise GenerationStepValidationError(
+                f"definition.stepsById.{step_id}.matchGroup.sourceField is required."
+            )
+
+        step_model = resolved_models_by_step[step_id]
+        source_relation = match_group.get("sourceRelation")
+        if source_relation is not None:
+            if not isinstance(source_relation, str) or not source_relation.strip():
+                raise GenerationStepValidationError(
+                    f"definition.stepsById.{step_id}.matchGroup.sourceRelation must be a non-empty string."
+                )
+            try:
+                rel_model = resolve_related_model(
+                    step_model, source_relation, user=user
+                )
+            except GenerationStepValidationError as exc:
+                raise GenerationStepValidationError(
+                    f"definition.stepsById.{step_id}.matchGroup.sourceRelation: {exc}"
+                ) from exc
+            try:
+                validate_step_filter(rel_model, match_group.get("sourceFilter"))
+            except GenerationStepValidationError as exc:
+                raise GenerationStepValidationError(
+                    f"definition.stepsById.{step_id}.matchGroup.sourceFilter: {exc}"
+                ) from exc
+            try:
+                rel_model._meta.get_field(source_field)
+            except Exception as exc:
+                raise GenerationStepValidationError(
+                    f"definition.stepsById.{step_id}.matchGroup.sourceField: "
+                    f'"{source_field}" does not exist on "{build_model_ref(rel_model)}".'
+                ) from exc
+        else:
+            if match_group.get("sourceFilter") not in (None, {}):
+                raise GenerationStepValidationError(
+                    f"definition.stepsById.{step_id}.matchGroup.sourceFilter requires sourceRelation."
+                )
+            try:
+                step_model._meta.get_field(source_field)
+            except Exception as exc:
+                raise GenerationStepValidationError(
+                    f"definition.stepsById.{step_id}.matchGroup.sourceField: "
+                    f'"{source_field}" does not exist on "{build_model_ref(step_model)}".'
+                ) from exc

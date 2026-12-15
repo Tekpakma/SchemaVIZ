@@ -7,8 +7,18 @@ are traversed but not rendered; their visible descendants connect back to the
 nearest visible ancestor.
 """
 
+import json
+
 from django.apps import apps
 from django.db import models
+from django.db.models.fields.related import (
+    ForeignKey,
+    ManyToManyField,
+    ManyToManyRel,
+    ManyToOneRel,
+    OneToOneField,
+    OneToOneRel,
+)
 
 from ..record_scope import scope_queryset
 from ..serializers import DynamicModelSerializer
@@ -18,6 +28,9 @@ from .generation_definition import (
     breaks_out_of_group,
     get_definition_steps_by_id,
     get_step_group_mode,
+    get_step_json_source,
+    get_step_match_group,
+    get_step_subtitle_fields,
     is_group_step,
     is_reference_step,
     is_step_visible,
@@ -130,6 +143,7 @@ class GenerationEngine:
             group_ancestor_id=None,
             result=result,
         )
+        self._resolve_match_groups(result)
         self._resolve_pending_references(result)
         if self.auto_link_references:
             self._resolve_auto_references(result)
@@ -219,6 +233,15 @@ class GenerationEngine:
                 return True
             if self._step_expects_contained_children(child_id, _visited=visited):
                 return True
+
+        # A group step also expects contained children when another visible step
+        # dynamically re-parents records into it via matchGroup.
+        for candidate in self.steps_by_id.values():
+            if not isinstance(candidate, dict) or not is_step_visible(candidate):
+                continue
+            match_group = get_step_match_group(candidate)
+            if match_group and match_group.get("targetStepId") == step_id:
+                return True
         return False
 
     def _is_prunable_group_step(self, step_id: str) -> bool:
@@ -299,6 +322,379 @@ class GenerationEngine:
                 result=result,
             )
         self._pending_references.clear()
+
+    @staticmethod
+    def _lookup_dotted(data: dict, dotted_path: str):
+        current = data
+        for part in dotted_path.split("."):
+            if isinstance(current, dict) and part in current:
+                current = current[part]
+            else:
+                return None
+        return current
+
+    @classmethod
+    def _format_subtitle(cls, data: dict, subtitle_fields: list | None) -> str | None:
+        """Format declarative ``subtitleFields`` specs against a node's data dict."""
+        if not subtitle_fields:
+            return None
+        parts: list[str] = []
+        for spec in subtitle_fields:
+            if isinstance(spec, str):
+                val = cls._lookup_dotted(data, spec)
+                if val is not None and str(val).strip():
+                    parts.append(str(val).strip())
+            elif isinstance(spec, dict):
+                field_name = spec.get("field")
+                if not isinstance(field_name, str) or not field_name.strip():
+                    continue
+                val = cls._lookup_dotted(data, field_name)
+                if "whenTrue" in spec or "whenFalse" in spec:
+                    if val is None:
+                        continue
+                    chosen = spec.get("whenTrue") if bool(val) else spec.get("whenFalse")
+                    if isinstance(chosen, str) and chosen.strip():
+                        parts.append(chosen.strip())
+                    continue
+                if val is None:
+                    continue
+                text = str(val).strip()
+                if not text:
+                    continue
+                prefix = str(spec.get("prefix") or "")
+                suffix = str(spec.get("suffix") or "")
+                parts.append(f"{prefix}{text}{suffix}")
+        return " · ".join(parts) if parts else None
+
+    def _process_json_source_step(
+        self,
+        *,
+        step_id: str,
+        json_source: dict,
+        parent_record: models.Model,
+        parent_model: type[models.Model],
+        visible_ancestor_id: str | None,
+        group_ancestor_id: str | None,
+        result: GenerationResult,
+    ) -> None:
+        """Expand a dict or list inside a parent record's JSON field into GeneratedNodes."""
+        step = self.steps_by_id[step_id]
+        app_label = parent_model._meta.app_label
+        model_name = parent_model._meta.model_name or ""
+        if not is_model_accessible_for_user(self.user, app_label, model_name):
+            return
+        if not is_step_visible(step):
+            return
+
+        raw_value = getattr(parent_record, json_source["field"], None)
+        if isinstance(raw_value, str):
+            try:
+                raw_value = json.loads(raw_value)
+            except ValueError:
+                return
+        if raw_value is None:
+            return
+
+        path = json_source.get("path")
+        target_value = raw_value
+        if isinstance(path, str) and path.strip():
+            for segment in path.strip().split("."):
+                if isinstance(target_value, dict) and segment in target_value:
+                    target_value = target_value[segment]
+                else:
+                    return
+
+        key_field = json_source.get("keyField") or "key"
+        id_field = json_source.get("idField")
+        display_field = json_source.get("displayField")
+        items: list[tuple[str, dict]] = []
+
+        if isinstance(target_value, dict):
+            for map_key, entry in target_value.items():
+                key_str = str(map_key)
+                if isinstance(entry, dict):
+                    item_fields = dict(entry)
+                    item_fields.setdefault(key_field, key_str)
+                else:
+                    item_fields = {key_field: key_str, "value": entry}
+                item_id = (
+                    str(item_fields[id_field])
+                    if id_field and item_fields.get(id_field) not in (None, "")
+                    else key_str
+                )
+                items.append((item_id, item_fields))
+        elif isinstance(target_value, list):
+            for idx, entry in enumerate(target_value):
+                if isinstance(entry, dict):
+                    item_fields = dict(entry)
+                else:
+                    item_fields = {"value": entry, "index": idx}
+                item_id = (
+                    str(item_fields[id_field])
+                    if id_field and item_fields.get(id_field) not in (None, "")
+                    else str(idx)
+                )
+                items.append((item_id, item_fields))
+        else:
+            return
+
+        is_group = is_group_step(step)
+        break_out_of_group = breaks_out_of_group(step)
+        effective_group_ancestor_id = None if break_out_of_group else group_ancestor_id
+        parent_pk = str(parent_record.pk)
+        subtitle_fields = get_step_subtitle_fields(step)
+        style_template_id = step.get("style_template_id", step.get("styleTemplateId"))
+        group_template_id = step.get("group_template_id", step.get("groupTemplateId"))
+
+        for item_id, item_fields in items:
+            raw_display = (
+                item_fields.get(display_field)
+                if display_field
+                else item_fields.get(key_field)
+            )
+            display_name = (
+                str(raw_display).strip()
+                if raw_display not in (None, "")
+                else item_id
+            )
+            subtitle = self._format_subtitle(item_fields, subtitle_fields)
+            if subtitle:
+                item_fields["$subtitle"] = subtitle
+
+            dedup_key = (
+                f"{app_label}.{model_name}:{parent_pk}#json:{step_id}:{item_id}"
+                f"@{effective_group_ancestor_id or 'root'}:{'group' if is_group else 'node'}"
+            )
+            if dedup_key in self._seen_keys:
+                continue
+            self._seen_keys.add(dedup_key)
+
+            node = GeneratedNode(
+                id=dedup_key,
+                app_label=app_label,
+                model_name=model_name,
+                record_pk=f"{parent_pk}:{item_id}",
+                label=step.get("label"),
+                display_name=display_name,
+                fields=item_fields,
+                style_template_id=style_template_id,
+                group_template_id=group_template_id,
+                parent_id=effective_group_ancestor_id,
+                is_group=is_group,
+                step_ui_ids=[step_id],
+            )
+            result.nodes.append(node)
+            self._nodes_by_id[dedup_key] = node
+            self._append_edge_once(
+                source=visible_ancestor_id,
+                target=dedup_key,
+                relationship=path or json_source["field"],
+                result=result,
+            )
+
+    def _resolve_match_key_map(
+        self,
+        *,
+        records_with_nodes: list[tuple[str, models.Model, type[models.Model]]],
+        match_group: dict,
+    ) -> dict[str, object]:
+        """Resolve ``{node_id: match_value}`` for a ``matchGroup`` step in bulk."""
+        source_field = match_group["sourceField"]
+        source_relation = match_group.get("sourceRelation")
+        if not source_relation:
+            return {
+                node_id: getattr(record, source_field, None)
+                for node_id, record, _model in records_with_nodes
+            }
+
+        # Group by concrete model class so we can issue a single scoped bulk query.
+        by_model: dict[type[models.Model], list[tuple[str, models.Model]]] = {}
+        for node_id, record, model in records_with_nodes:
+            by_model.setdefault(model, []).append((node_id, record))
+
+        resolved: dict[str, object] = {}
+        source_filter = match_group.get("sourceFilter")
+
+        for model, items in by_model.items():
+            try:
+                rel_field = model._meta.get_field(source_relation)
+            except Exception:
+                continue
+
+            related_model = getattr(rel_field, "related_model", None)
+            if related_model is None or isinstance(related_model, str):
+                continue
+            rel_app = related_model._meta.app_label
+            rel_name = related_model._meta.model_name or ""
+            if not is_model_accessible_for_user(self.user, rel_app, rel_name):
+                continue
+
+            q_obj = (
+                build_step_filter(related_model, {"filter": source_filter}).q_object
+                if source_filter
+                else None
+            )
+
+            if isinstance(rel_field, (ManyToOneRel, OneToOneRel)):
+                parent_pks = [rec.pk for _nid, rec in items]
+                qs = related_model._default_manager.filter(
+                    **{f"{rel_field.field.name}__in": parent_pks}
+                )
+                qs = scope_queryset(qs, self.user)
+                if q_obj is not None:
+                    qs = qs.filter(q_obj)
+                value_by_parent_pk: dict[object, object] = {}
+                for rel_row in qs:
+                    parent_fk_val = getattr(rel_row, rel_field.field.attname, None)
+                    if parent_fk_val is not None and parent_fk_val not in value_by_parent_pk:
+                        value_by_parent_pk[parent_fk_val] = getattr(
+                            rel_row, source_field, None
+                        )
+                for node_id, rec in items:
+                    if rec.pk in value_by_parent_pk:
+                        resolved[node_id] = value_by_parent_pk[rec.pk]
+            elif isinstance(rel_field, (ForeignKey, OneToOneField)):
+                fk_vals = [
+                    getattr(rec, rel_field.attname, None)
+                    for _nid, rec in items
+                    if getattr(rec, rel_field.attname, None) is not None
+                ]
+                if not fk_vals:
+                    continue
+                qs = scope_queryset(
+                    related_model._default_manager.filter(pk__in=fk_vals),
+                    self.user,
+                )
+                if q_obj is not None:
+                    qs = qs.filter(q_obj)
+                value_by_rel_pk = {
+                    row.pk: getattr(row, source_field, None) for row in qs
+                }
+                for node_id, rec in items:
+                    fk_val = getattr(rec, rel_field.attname, None)
+                    if fk_val in value_by_rel_pk:
+                        resolved[node_id] = value_by_rel_pk[fk_val]
+            elif isinstance(rel_field, (ManyToManyField, ManyToManyRel)):
+                for node_id, rec in items:
+                    manager = getattr(rec, source_relation, None)
+                    if not isinstance(manager, models.Manager):
+                        continue
+                    qs = scope_queryset(manager.all(), self.user)
+                    if q_obj is not None:
+                        qs = qs.filter(q_obj)
+                    first_rel = qs.first()
+                    if first_rel is not None:
+                        resolved[node_id] = getattr(first_rel, source_field, None)
+
+        return resolved
+
+    def _creates_parent_cycle(self, node_id: str, candidate_parent_id: str) -> bool:
+        current: str | None = candidate_parent_id
+        visited: set[str] = set()
+        while current is not None and current not in visited:
+            if current == node_id:
+                return True
+            visited.add(current)
+            parent_node = self._nodes_by_id.get(current)
+            current = parent_node.parent_id if parent_node is not None else None
+        return False
+
+    def _resolve_match_groups(self, result: GenerationResult) -> None:
+        """Re-parent nodes whose step declares ``matchGroup`` into matching group nodes."""
+        steps_with_match = [
+            (step_id, step, match_group)
+            for step_id, step in self.steps_by_id.items()
+            if isinstance(step, dict)
+            and (match_group := get_step_match_group(step)) is not None
+        ]
+        if not steps_with_match:
+            return
+
+        for step_id, step, match_group in steps_with_match:
+            target_step_id = match_group["targetStepId"]
+            target_field = match_group.get("targetField") or "$display"
+            case_insensitive = bool(match_group.get("caseInsensitive", True))
+
+            def _normalize_key(raw) -> str | None:
+                if raw is None:
+                    return None
+                text = str(raw).strip()
+                if not text:
+                    return None
+                return text.lower() if case_insensitive else text
+
+            target_group_by_key: dict[str, str] = {}
+            for node in result.nodes:
+                if not node.is_group or target_step_id not in node.step_ui_ids:
+                    continue
+                raw_target = (
+                    node.display_name
+                    if target_field == "$display"
+                    else self._lookup_dotted(node.fields, target_field)
+                )
+                norm = _normalize_key(raw_target)
+                if norm is not None and norm not in target_group_by_key:
+                    target_group_by_key[norm] = node.id
+
+            if not target_group_by_key:
+                continue
+
+            step_records = [
+                (node_id, record, model)
+                for node_id, record, model in self._rendered_records
+                if (node := self._nodes_by_id.get(node_id)) is not None
+                and step_id in node.step_ui_ids
+            ]
+            if not step_records:
+                continue
+
+            match_values = self._resolve_match_key_map(
+                records_with_nodes=step_records,
+                match_group=match_group,
+            )
+
+            rewired_pairs: list[tuple[str | None, str, str]] = []
+            for node_id, _record, _model in step_records:
+                norm_val = _normalize_key(match_values.get(node_id))
+                if norm_val is None:
+                    continue
+                target_group_id = target_group_by_key.get(norm_val)
+                if target_group_id is None:
+                    continue
+                node = self._nodes_by_id.get(node_id)
+                if node is None or node.parent_id == target_group_id:
+                    continue
+                if self._creates_parent_cycle(node_id, target_group_id):
+                    continue
+                old_parent_id = node.parent_id
+                node.parent_id = target_group_id
+                rewired_pairs.append((old_parent_id, target_group_id, node_id))
+
+            if rewired_pairs:
+                stale_structural = {
+                    (old_parent, child_id)
+                    for old_parent, _new_parent, child_id in rewired_pairs
+                    if old_parent is not None
+                }
+                if stale_structural:
+                    kept_edges: list[GeneratedEdge] = []
+                    for edge in result.edges:
+                        if (edge.source, edge.target) in stale_structural:
+                            self._seen_edge_keys.discard(
+                                (edge.source, edge.target, edge.relationship)
+                            )
+                        else:
+                            kept_edges.append(edge)
+                    result.edges = kept_edges
+
+                rel_name = step.get("relationship") or "member"
+                for _old_parent, new_parent, child_id in rewired_pairs:
+                    self._append_edge_once(
+                        source=new_parent,
+                        target=child_id,
+                        relationship=rel_name,
+                        result=result,
+                    )
 
     def preview_structure(self) -> GenerationResult:
         self._seen_keys.clear()
@@ -454,6 +850,11 @@ class GenerationEngine:
                     queryset_scope=scope_queryset,
                 )
                 fields_data.update(resolved)
+            subtitle = self._format_subtitle(
+                fields_data, get_step_subtitle_fields(step)
+            )
+            if subtitle:
+                fields_data["$subtitle"] = subtitle
             style_template_id = step.get(
                 "style_template_id", step.get("styleTemplateId")
             )
@@ -551,6 +952,19 @@ class GenerationEngine:
         and M2M (queryset) relationships.
         """
         child_step = self.steps_by_id[child_step_id]
+        json_source = get_step_json_source(child_step)
+        if json_source is not None:
+            self._process_json_source_step(
+                step_id=child_step_id,
+                json_source=json_source,
+                parent_record=parent_record,
+                parent_model=parent_model,
+                visible_ancestor_id=visible_ancestor_id,
+                group_ancestor_id=group_ancestor_id,
+                result=result,
+            )
+            return
+
         relationship_name = child_step.get("relationship")
         if not relationship_name:
             return
@@ -874,6 +1288,15 @@ class GenerationEngine:
 
         for child_step_id in step.get("childIds", []):
             child_step = self.steps_by_id[child_step_id]
+            if get_step_json_source(child_step) is not None:
+                self._process_structure_step(
+                    step_id=child_step_id,
+                    model=model,
+                    visible_ancestor_id=current_ancestor,
+                    group_ancestor_id=current_group_ancestor,
+                    result=result,
+                )
+                continue
             relationship_name = child_step.get("relationship")
             if not relationship_name:
                 continue
