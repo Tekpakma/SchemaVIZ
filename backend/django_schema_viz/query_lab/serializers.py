@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from django_schema_viz.schema_compat import extend_schema_serializer
+
 
 class QLabErrorItemSerializer(serializers.Serializer):
     loc = serializers.ListField(child=serializers.CharField())
@@ -8,6 +10,7 @@ class QLabErrorItemSerializer(serializers.Serializer):
     code = serializers.CharField()
 
 
+@extend_schema_serializer(component_name="SchemaVizQLabErrorResponse")
 class QLabErrorResponseSerializer(serializers.Serializer):
     errors = QLabErrorItemSerializer(many=True)
 

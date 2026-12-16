@@ -1276,6 +1276,8 @@ class QLabModelRegistryViewSet(SchemaVizViewMixin, viewsets.ModelViewSet):
         return [permissions.IsAdminUser()]
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return apps.get_model("qlab", "ModelRegistry").objects.none()
         model_registry = assert_registry_ready()
         return model_registry.objects.all().prefetch_related("allowed_groups")
 

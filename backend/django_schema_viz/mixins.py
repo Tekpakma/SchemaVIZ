@@ -35,6 +35,11 @@ class SchemaVizViewMixin:
     """
 
     schema_viz_permission_category: str = "user_data"  # safe default
+    # SchemaVIZ views parse their own query parameters and never delegate to
+    # host-project DRF DEFAULT_FILTER_BACKENDS (e.g. DjangoFilterBackend).
+    # Clearing filter_backends prevents drf-spectacular from probing missing
+    # querysets on non-model GenericAPIView endpoints.
+    filter_backends: list = []
 
     def initial(self, request, *args, **kwargs):
         activate_request_locale(request)

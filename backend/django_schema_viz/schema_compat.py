@@ -2,6 +2,7 @@ try:
     from drf_spectacular.utils import (
         extend_schema,
         extend_schema_field,
+        extend_schema_serializer,
         extend_schema_view,
         OpenApiParameter,
         OpenApiExample,
@@ -22,6 +23,7 @@ except ImportError:
         return decorator
 
     extend_schema_view = extend_schema
+    extend_schema_serializer = extend_schema
 
     def OpenApiParameter(*args, **kwargs):
         return None
@@ -48,6 +50,7 @@ except ImportError:
 __all__ = [
     "extend_schema",
     "extend_schema_field",
+    "extend_schema_serializer",
     "extend_schema_view",
     "OpenApiParameter",
     "OpenApiExample",
