@@ -41,3 +41,5 @@ class SpectacularSchemaSupportTests(SimpleTestCase):
         component_schemas = schema.get("components", {}).get("schemas", {})
         self.assertIn("SchemaVizQLabErrorResponse", component_schemas)
         self.assertNotIn("QLabErrorResponse", component_schemas)
+        self.assertIn("TemplateScopeEnum", component_schemas)
+        self.assertNotIn("GenerationTemplateWriteScopeEnum", component_schemas)

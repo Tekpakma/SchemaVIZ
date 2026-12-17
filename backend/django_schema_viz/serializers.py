@@ -1191,7 +1191,7 @@ class GenerationTemplateReadSerializer(serializers.ModelSerializer):
             "revision",
         ]
 
-    @extend_schema_field(serializers.ChoiceField(choices=["owner", "global"]))
+    @extend_schema_field(serializers.ChoiceField(choices=TEMPLATE_SCOPE_CHOICES))
     def get_scope(self, obj):
         return "global" if obj.is_global else "owner"
 
@@ -1247,7 +1247,7 @@ class GenerationTemplateListSerializer(serializers.ModelSerializer):
             "revision",
         ]
 
-    @extend_schema_field(serializers.ChoiceField(choices=["owner", "global"]))
+    @extend_schema_field(serializers.ChoiceField(choices=TEMPLATE_SCOPE_CHOICES))
     def get_scope(self, obj):
         return "global" if obj.is_global else "owner"
 

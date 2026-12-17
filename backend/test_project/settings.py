@@ -107,7 +107,7 @@ SPECTACULAR_SETTINGS = {
     "CAMELIZE_NAMES": True,
     "COMPONENT_SPLIT_REQUEST": True,
     "ENUM_NAME_OVERRIDES": {
-        "TemplateScopeEnum": ["owner", "global"],
+        "TemplateScopeEnum": "django_schema_viz.api_choices.TEMPLATE_SCOPE_CHOICES",
         "QuickAccessStatusEnum": ["ready", "no_record", "error"],
         "GenerationVersionSelectionEnum": "django_schema_viz.api_choices.GENERATION_VERSION_SELECTION_CHOICES",
         "GenerationRunModeEnum": "django_schema_viz.api_choices.GENERATION_RUN_MODE_CHOICES",
