@@ -544,3 +544,117 @@ class JsonSourceAndMatchGroupTests(TestCase):
             clusters["c023-muce-cl02"].fields["$subtitle"],
             "0 VMs · 0/768 Cores · 0/49151 GB · HW: m15, m25",
         )
+
+    def test_hidden_lookup_step_does_not_suppress_sibling_visible_step_with_match_group(self):
+        """Hidden lookup -> group + sibling visible step + matchGroup keeps scope strict."""
+        definition = normalize_generation_definition(
+            {
+                "rootStepId": "bg",
+                "stepsById": {
+                    "bg": {
+                        "id": "bg",
+                        "parentId": None,
+                        "childIds": ["srv_env_lookup", "servers"],
+                        "relationship": None,
+                        "resolvedModelId": "infrastructure.BusinessGroup",
+                        "groupMode": "group",
+                        "label": "Business Group",
+                    },
+                    "srv_env_lookup": {
+                        "id": "srv_env_lookup",
+                        "parentId": "bg",
+                        "childIds": ["env_group"],
+                        "relationship": "servers",
+                        "resolvedModelId": "infrastructure.Server",
+                        "visibility": "hidden",
+                        "label": "Server Lookup",
+                    },
+                    "env_group": {
+                        "id": "env_group",
+                        "parentId": "srv_env_lookup",
+                        "childIds": [],
+                        "relationship": "environment",
+                        "resolvedModelId": "infrastructure.Environment",
+                        "groupMode": "group",
+                        "label": "Environment",
+                    },
+                    "servers": {
+                        "id": "servers",
+                        "parentId": "bg",
+                        "childIds": [],
+                        "relationship": "servers",
+                        "resolvedModelId": "infrastructure.Server",
+                        "groupMode": "none",
+                        "label": "Server",
+                        "matchGroup": {
+                            "targetStepId": "env_group",
+                            "targetField": "id",
+                            "sourceRelation": "environment",
+                            "sourceField": "id",
+                        },
+                    },
+                },
+            },
+            user=self.user,
+        )
+        validate_generation_definition("infrastructure.BusinessGroup", definition, user=self.user)
+        result = GenerationEngine(
+            root_model="infrastructure.BusinessGroup",
+            definition=definition,
+            user=self.user,
+        ).execute(record_pk=str(self.bg.pk))
+
+        env_node = next(n for n in result.nodes if n.model_name == "environment")
+        srv_nodes = [n for n in result.nodes if n.model_name == "server"]
+        self.assertEqual(len(srv_nodes), 2)
+        for srv_node in srv_nodes:
+            self.assertEqual(srv_node.parent_id, env_node.id)
+
+    def test_generation_engine_skips_unreferenced_m2m_queries(self):
+        """Concrete-only serialization avoids N+1 M2M queries on every rendered node."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from infrastructure.models import LoadBalancer
+
+        lb = LoadBalancer.objects.create(
+            name="lb-1", subnet=self.subnet_cl01, environment=self.env
+        )
+        lb.servers.add(self.srv1)
+
+        definition = normalize_generation_definition(
+            {
+                "rootStepId": "env",
+                "stepsById": {
+                    "env": {
+                        "id": "env",
+                        "parentId": None,
+                        "childIds": ["lbs"],
+                        "relationship": None,
+                        "resolvedModelId": "infrastructure.Environment",
+                        "groupMode": "group",
+                    },
+                    "lbs": {
+                        "id": "lbs",
+                        "parentId": "env",
+                        "childIds": [],
+                        "relationship": "load_balancers",
+                        "resolvedModelId": "infrastructure.LoadBalancer",
+                        "groupMode": "none",
+                    },
+                },
+            },
+            user=self.user,
+        )
+        with CaptureQueriesContext(connection) as queries:
+            result = GenerationEngine(
+                root_model="infrastructure.Environment",
+                definition=definition,
+                user=self.user,
+            ).execute(record_pk=str(self.env.pk))
+
+        lb_node = next(n for n in result.nodes if n.model_name == "loadbalancer")
+        self.assertNotIn("servers", lb_node.fields)
+        self.assertFalse(
+            any("loadbalancer_servers" in q["sql"] for q in queries),
+            "Should not run M2M through-table queries for unreferenced ManyToManyFields",
+        )

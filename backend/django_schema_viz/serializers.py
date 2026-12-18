@@ -5,6 +5,8 @@ Handles request validation and response formatting
 
 import re
 
+from functools import lru_cache
+
 from django.apps import apps
 from django.contrib.auth.models import Group
 from rest_framework import serializers
@@ -960,26 +962,39 @@ class ModelInfoRequestSerializer(serializers.Serializer):
 
 
 class DynamicModelSerializer(serializers.ModelSerializer):
-    """Dynamically create a serializer for any model"""
+    """Dynamically create a serializer for any model."""
 
     class Meta:
         model = None
         fields = "__all__"
 
     @classmethod
-    def for_model(cls, model):
-        meta = type("Meta", (), {"model": model, "fields": "__all__"})
-
+    @lru_cache(maxsize=256)
+    def for_model(cls, model, *, include_m2m: bool = True):
         # Get the primary key field name
         pk_field_name = model._meta.pk.name
 
-        attrs: dict[str, Any] = {"Meta": meta}
+        attrs: dict[str, Any] = {}
+        if include_m2m:
+            field_spec: Any = "__all__"
+        else:
+            # Concrete columns only: skips eager ManyToManyField queries on every
+            # node during diagram generation (referenced M2Ms are resolved via
+            # prefetch_related + resolve_relation_paths).
+            concrete_names = [f.name for f in model._meta.concrete_fields]
+            if pk_field_name != "id" and "id" not in concrete_names:
+                concrete_names.append("id")
+            field_spec = tuple(concrete_names)
+
+        meta = type("Meta", (), {"model": model, "fields": field_spec})
+        attrs["Meta"] = meta
 
         # If pk is not already named 'id', add an explicit 'id' field
         if pk_field_name != "id":
             attrs["id"] = serializers.ReadOnlyField(source="pk")
 
-        return type(f"{model.__name__}Serializer", (cls,), attrs)
+        suffix = "" if include_m2m else "Concrete"
+        return type(f"{model.__name__}{suffix}Serializer", (cls,), attrs)
 
 
 class ErrorResponseSerializer(serializers.Serializer):

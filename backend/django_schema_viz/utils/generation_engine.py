@@ -926,8 +926,12 @@ class GenerationEngine:
         break_out_of_group = breaks_out_of_group(step)
         effective_group_ancestor_id = None if break_out_of_group else group_ancestor_id
 
-        # Dedup — avoid processing the same record twice in the same grouping context.
-        dedup_key = f"{app_label}.{model_name}:{record_pk}@{effective_group_ancestor_id or 'root'}:{'group' if is_group else 'node'}"
+        # Dedup — avoid processing the same record twice in the same grouping
+        # and visibility context. Separating hidden vs. visible lets a hidden
+        # lookup step (e.g. traversing to a parent group) coexist with a sibling
+        # visible step for the same record without suppressing the visible node.
+        visibility_key = "visible" if is_visible else "hidden"
+        dedup_key = f"{app_label}.{model_name}:{record_pk}@{effective_group_ancestor_id or 'root'}:{'group' if is_group else 'node'}:{visibility_key}"
         # Build node ID (stable, unique within the result).
         # Keep legacy IDs for ungrouped nodes, but namespace grouped-context
         # nodes so the same record can appear in multiple groups safely.
@@ -984,7 +988,7 @@ class GenerationEngine:
 
         if is_visible:
             # Serialize the record
-            serializer_class = DynamicModelSerializer.for_model(model)
+            serializer_class = DynamicModelSerializer.for_model(model, include_m2m=False)
             fields_data = dict(serializer_class(record).data)
             # Resolve any relation paths (``templates.name`` style) referenced
             # in this step's lexical content so the frontend renderer can walk
