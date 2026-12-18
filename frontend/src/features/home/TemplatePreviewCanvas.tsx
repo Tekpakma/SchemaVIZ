@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Database, Wand2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -64,20 +64,52 @@ export function TemplatePreviewCanvas({
   const renderCanvas = hasRenderableGraph(template)
   const diagramSeed = template.id.length + template.nodeCount
 
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const resolvedTheme =
+    typeof document !== 'undefined' &&
+    document.documentElement.classList.contains('dark')
+      ? 'dark'
+      : 'light'
+
   // ── Preview image cache ──────────────────────────────────────────
-  // On first mount we check if a cached snapshot exists for this
-  // template+variant. If it does we render a lightweight <img> and
-  // skip the heavy BuilderPreview (Zustand store, ELK layout, Konva
-  // stage). On a cache miss the canvas renders normally and captures
-  // a snapshot via onCapture for the next visit.
+  // On first mount we check if a cached snapshot exists (memory or
+  // localStorage) for this template+variant+theme. If it does we render
+  // a lightweight <img> and skip BuilderPreview (Zustand, ELK, Konva).
   const cacheKey = renderCanvas
-    ? getPreviewCacheKey(template.id, template.updatedAt, variant)
+    ? getPreviewCacheKey(template.id, template.updatedAt, variant, resolvedTheme)
     : null
   // Lazy initialiser — only checked once at mount time so we never
   // swap a live canvas for an image mid-session (no flash).
   const [cachedImage] = useState(() =>
     cacheKey ? getCachedPreview(cacheKey) : null,
   )
+  // Defer ELK + Konva mount for offscreen cards until scrolled near viewport.
+  const [isVisibleForCanvas, setIsVisibleForCanvas] = useState(
+    () =>
+      Boolean(cachedImage) ||
+      typeof window === 'undefined' ||
+      typeof IntersectionObserver === 'undefined',
+  )
+
+  useEffect(() => {
+    if (isVisibleForCanvas || !renderCanvas) return
+    const el = containerRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setIsVisibleForCanvas(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setIsVisibleForCanvas(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '200px' },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [isVisibleForCanvas, renderCanvas])
 
   const handleCapture = useCallback(
     (dataUrl: string) => {
@@ -88,6 +120,7 @@ export function TemplatePreviewCanvas({
 
   return (
     <div
+      ref={containerRef}
       className={cn(
         'relative h-full w-full overflow-hidden bg-muted',
         variant === 'thumb' && 'rounded-lg',
@@ -103,7 +136,7 @@ export function TemplatePreviewCanvas({
               draggable={false}
               src={cachedImage}
             />
-          ) : (
+          ) : isVisibleForCanvas ? (
             <Suspense
               fallback={
                 <MiniDiagram
@@ -122,6 +155,14 @@ export function TemplatePreviewCanvas({
                 recipe={template.recipe}
               />
             </Suspense>
+          ) : (
+            <MiniDiagram
+              hue={template.hue}
+              nodeCount={template.nodeCount || 6}
+              edgeCount={template.edgeCount || 6}
+              seed={diagramSeed}
+              className="h-full w-full"
+            />
           )}
         </div>
       ) : (

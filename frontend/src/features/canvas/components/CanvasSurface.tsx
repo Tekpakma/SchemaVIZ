@@ -456,7 +456,11 @@ function CanvasSurfaceInner({
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         try {
-          const dataUrl = stage.toDataURL({ pixelRatio: 1 })
+          const dataUrl = stage.toDataURL({
+            pixelRatio: 1,
+            mimeType: 'image/webp',
+            quality: 0.82,
+          })
           onCaptureRef.current?.(dataUrl)
         } catch {
           // Silently ignore tainted-canvas or other capture errors.

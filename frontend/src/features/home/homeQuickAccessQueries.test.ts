@@ -171,9 +171,15 @@ describe('home quick-access queries', () => {
     ).toBe(false)
     expect(
       shouldRetryHomeQuickAccessRequest(
-        2,
+        0,
         new HomeQuickAccessRequestError('Temporary backend issue', 503),
       ),
     ).toBe(true)
+    expect(
+      shouldRetryHomeQuickAccessRequest(
+        1,
+        new HomeQuickAccessRequestError('Temporary backend issue', 503),
+      ),
+    ).toBe(false)
   })
 })

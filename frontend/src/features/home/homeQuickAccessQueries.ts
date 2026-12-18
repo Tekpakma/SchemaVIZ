@@ -82,12 +82,15 @@ export function shouldRetryHomeQuickAccessRequest(
 ) {
   if (
     error instanceof HomeQuickAccessRequestError &&
-    (error.status === 401 || error.status === 403)
+    (error.status === 400 ||
+      error.status === 401 ||
+      error.status === 403 ||
+      error.status === 404)
   ) {
     return false
   }
 
-  return failureCount < 3
+  return failureCount < 1
 }
 
 async function fetchAllTemplates() {

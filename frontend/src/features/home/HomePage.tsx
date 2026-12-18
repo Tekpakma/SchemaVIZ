@@ -71,28 +71,6 @@ export function HomePage() {
     ...HOME_QUICK_ACCESS_QUERIES.all(),
     enabled: canLoadTemplates,
   })
-  const {
-    data: ownRecentData,
-    error: ownRecentError,
-    isError: isOwnRecentError,
-    isLoading: isOwnRecentLoading,
-    refetch: refetchOwnRecent,
-  } = useQuery({
-    ...HOME_QUICK_ACCESS_QUERIES.ownRecent(),
-    enabled: canLoadTemplates,
-  })
-  const {
-    data: featuredData,
-    error: featuredError,
-    isError: isFeaturedError,
-    isLoading: isFeaturedLoading,
-    refetch: refetchFeatured,
-  } = useQuery({
-    ...HOME_QUICK_ACCESS_QUERIES.featured({
-      limit: HOME_FEATURED_TEMPLATE_LIMIT,
-    }),
-    enabled: canLoadTemplates,
-  })
 
   useEffect(() => {
     if (hasResolvedAuthSession && shouldRedirectHomeToLogin(authSession)) {
@@ -100,15 +78,18 @@ export function HomePage() {
     }
   }, [authSession, hasResolvedAuthSession])
 
-  const ownRecentTemplates = createHomeTemplatePreviews(
-    ownRecentData?.ownRecent ?? [],
-  )
-  const featuredTemplates = createHomeTemplatePreviews(
-    featuredData?.results ?? [],
-  )
   const allTemplates = uniqueHomeTemplatePreviews(
     createHomeTemplatePreviews(allTemplateEntries),
   )
+  // Derive owned and featured strips from the single cached all-templates query
+  // instead of issuing 3 overlapping backend requests that re-execute every
+  // template sample twice on every home page load.
+  const ownRecentTemplates = allTemplates
+    .filter((template) => template.template.ownedByCurrentUser)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const featuredTemplates = allTemplates
+    .filter((template) => template.promotion === 'featured')
+    .slice(0, HOME_FEATURED_TEMPLATE_LIMIT)
   const filteredTemplates = filterHomeTemplatePreviews(
     allTemplates,
     activeFilter,
@@ -124,15 +105,10 @@ export function HomePage() {
   const attentionCount = allTemplates.filter(
     (template) => template.status !== 'ready',
   ).length
-  const isLoading =
-    isOwnRecentLoading || isFeaturedLoading || isAllTemplatesLoading
-  const errorMessage =
-    isOwnRecentError || isFeaturedError || isAllTemplatesError
-      ? getQueryErrorMessage(
-          ownRecentError ?? featuredError ?? allTemplatesError,
-          t('home.error.loadTemplates'),
-        )
-      : null
+  const isLoading = isAllTemplatesLoading
+  const errorMessage = isAllTemplatesError
+    ? getQueryErrorMessage(allTemplatesError, t('home.error.loadTemplates'))
+    : null
 
   function navigateToTarget(target: HomeTemplateNavigationTarget) {
     if (target.type === 'generation-run') {
@@ -266,13 +242,7 @@ export function HomePage() {
           {errorMessage ? (
             <ErrorBanner
               message={errorMessage}
-              onRetry={() =>
-                void Promise.all([
-                  refetchOwnRecent(),
-                  refetchFeatured(),
-                  refetchAllTemplates(),
-                ])
-              }
+              onRetry={() => void refetchAllTemplates()}
             />
           ) : null}
 
