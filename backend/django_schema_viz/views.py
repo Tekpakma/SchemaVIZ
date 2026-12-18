@@ -72,6 +72,14 @@ from .schema_compat import (
 from rest_framework import serializers as s
 from .export import export_drawing_to_drawio, export_drawing_to_svg
 from .drawing_file import parse_drawing_file_json
+from .utils.generation_cache import (
+    build_generation_cache_key,
+    bump_generation_cache_epoch,
+    get_cached_generation_payload,
+    get_generation_cache_ttl,
+    set_cached_generation_payload,
+    should_bypass_generation_cache,
+)
 
 from .models import (
     Drawing,
@@ -255,22 +263,33 @@ def create_generation_template_version(
 
 
 def resolve_generation_template_sample_record(
-    template: GenerationTemplate, *, user=None
+    template: GenerationTemplate,
+    *,
+    user=None,
+    sample_record_cache: dict[str, object] | None = None,
 ):
+    cache_key = template.root_model
+    if sample_record_cache is not None and cache_key in sample_record_cache:
+        return sample_record_cache[cache_key]
+
     try:
         app_label, model_name = template.root_model.split(".", 1)
     except ValueError:
-        return None
+        record = None
+    else:
+        if not is_model_accessible_for_user(user, app_label, model_name):
+            record = None
+        else:
+            try:
+                model = apps.get_model(app_label, model_name)
+            except LookupError:
+                record = None
+            else:
+                record = scope_model_queryset(model, user).first()
 
-    if not is_model_accessible_for_user(user, app_label, model_name):
-        return None
-
-    try:
-        model = apps.get_model(app_label, model_name)
-    except LookupError:
-        return None
-
-    return scope_model_queryset(model, user).first()
+    if sample_record_cache is not None:
+        sample_record_cache[cache_key] = record
+    return record
 
 
 def build_generation_template_sample_payload(
@@ -278,10 +297,12 @@ def build_generation_template_sample_payload(
     template: GenerationTemplate,
     *,
     serialize_nested: bool = False,
+    sample_record_cache: dict[str, object] | None = None,
 ):
     sample_record = resolve_generation_template_sample_record(
         template,
         user=request.user,
+        sample_record_cache=sample_record_cache,
     )
     if sample_record is None:
         return {
@@ -298,12 +319,32 @@ def build_generation_template_sample_payload(
             "status": "error",
         }
 
+    cache_ttl = get_generation_cache_ttl(is_sample=True)
+    cache_key = None
+    if serialize_nested and cache_ttl > 0:
+        cache_key = build_generation_cache_key(
+            kind="sample",
+            user=request.user,
+            template_id=template.pk,
+            version_id=version.pk,
+            updated_at=template.updated_at.isoformat() if template.updated_at else "",
+            record_pk=sample_record.pk,
+            mode="live",
+            locale=getattr(request, "schema_viz_locale", None),
+            serialize_nested=True,
+        )
+        if not should_bypass_generation_cache(request):
+            cached = get_cached_generation_payload(cache_key)
+            if isinstance(cached, dict):
+                return cached
+
     try:
         generation_result = GenerationEngine(
             root_model=version.root_model,
             definition=version.definition,
             user=request.user,
             layout_settings=version.layout_settings,
+            preview_only=True,
         ).execute(record_pk=str(sample_record.pk))
     except Exception:
         return {
@@ -312,7 +353,7 @@ def build_generation_template_sample_payload(
             "status": "error",
         }
 
-    return {
+    payload = {
         "record_id": str(sample_record.pk),
         "record_display_name": str(sample_record),
         "status": "ready",
@@ -330,12 +371,23 @@ def build_generation_template_sample_payload(
             serialize_nested=serialize_nested,
         ),
     }
+    if cache_key is not None:
+        set_cached_generation_payload(cache_key, payload, cache_ttl)
+    return payload
 
 
 def build_generation_template_quick_access_entry(
-    request, *, template: GenerationTemplate, source: str
+    request,
+    *,
+    template: GenerationTemplate,
+    source: str,
+    sample_record_cache: dict[str, object] | None = None,
 ):
-    sample_payload = build_generation_template_sample_payload(request, template)
+    sample_payload = build_generation_template_sample_payload(
+        request,
+        template,
+        sample_record_cache=sample_record_cache,
+    )
     run_payload = sample_payload.get("run")
     if not isinstance(run_payload, dict):
         run_payload = None
@@ -405,12 +457,14 @@ class GenerationTemplateOwnRecentQuickAccessView(SchemaVizViewMixin, APIView):
             .filter(owner=request.user)
             .order_by("-updated_at")
         )
+        sample_record_cache: dict[str, object] = {}
         payload = {
             "own_recent": [
                 build_generation_template_quick_access_entry(
                     request,
                     template=template,
                     source="own",
+                    sample_record_cache=sample_record_cache,
                 )
                 for template in queryset
             ]
@@ -443,11 +497,13 @@ class FeaturedGenerationTemplateQuickAccessView(SchemaVizViewMixin, GenericAPIVi
             .order_by("feature_rank", "-updated_at")
         )
         templates = self.paginate_queryset(queryset)
+        sample_record_cache: dict[str, object] = {}
         entries = [
             build_generation_template_quick_access_entry(
                 request,
                 template=template,
                 source="featured",
+                sample_record_cache=sample_record_cache,
             )
             for template in templates
         ]
@@ -1281,6 +1337,18 @@ class QLabModelRegistryViewSet(SchemaVizViewMixin, viewsets.ModelViewSet):
         model_registry = assert_registry_ready()
         return model_registry.objects.all().prefetch_related("allowed_groups")
 
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        bump_generation_cache_epoch()
+
+    def perform_update(self, serializer):
+        super().perform_update(serializer)
+        bump_generation_cache_epoch()
+
+    def perform_destroy(self, instance):
+        super().perform_destroy(instance)
+        bump_generation_cache_epoch()
+
     @extend_schema(
         summary="List QLab Model Registry Candidate Models",
         description="Returns installed Django models that can be added to the QLab registry but do not yet have an entry.",
@@ -1364,6 +1432,18 @@ class ModelDisplayMetadataViewSet(SchemaVizViewMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         return ModelDisplayMetadata.objects.all().order_by("model_ref")
+
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        bump_generation_cache_epoch()
+
+    def perform_update(self, serializer):
+        super().perform_update(serializer)
+        bump_generation_cache_epoch()
+
+    def perform_destroy(self, instance):
+        super().perform_destroy(instance)
+        bump_generation_cache_epoch()
 
 
 @extend_schema_view(
@@ -2147,11 +2227,13 @@ class GenerationTemplateViewSet(
         payload = serializer.data
 
         if include_sample:
+            sample_record_cache: dict[str, object] = {}
             for item, template in zip(payload, queryset):
                 item["sample"] = build_generation_template_sample_payload(
                     request,
                     template,
                     serialize_nested=True,
+                    sample_record_cache=sample_record_cache,
                 )
 
         return Response(payload)
@@ -2412,6 +2494,33 @@ class GenerationRunView(SchemaVizViewMixin, APIView):
             else source.get("layout_settings", {})
         )
 
+        cache_ttl = get_generation_cache_ttl(is_sample=False)
+        cache_key = None
+        if (
+            cache_ttl > 0
+            and template is not None
+            and version is not None
+            and payload["mode"] != "structure"
+            and payload.get("record_id") is not None
+        ):
+            cache_key = build_generation_cache_key(
+                kind="run",
+                user=request.user,
+                template_id=template.pk,
+                version_id=version.pk,
+                updated_at=(
+                    template.updated_at.isoformat() if template.updated_at else ""
+                ),
+                record_pk=payload["record_id"],
+                mode=payload["mode"],
+                locale=getattr(request, "schema_viz_locale", None),
+                serialize_nested=True,
+            )
+            if not should_bypass_generation_cache(request):
+                cached = get_cached_generation_payload(cache_key)
+                if isinstance(cached, dict):
+                    return Response(cached)
+
         try:
             engine = GenerationEngine(
                 root_model=root_model,
@@ -2442,18 +2551,19 @@ class GenerationRunView(SchemaVizViewMixin, APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        return Response(
-            build_generation_run_response(
-                request,
-                mode=payload["mode"],
-                generation_result=generation_result,
-                template=template,
-                version=version,
-                version_label=version_label,
-                root_model=root_model,
-                layout_settings=layout_settings,
-            )
+        response_payload = build_generation_run_response(
+            request,
+            mode=payload["mode"],
+            generation_result=generation_result,
+            template=template,
+            version=version,
+            version_label=version_label,
+            root_model=root_model,
+            layout_settings=layout_settings,
         )
+        if cache_key is not None:
+            set_cached_generation_payload(cache_key, response_payload, cache_ttl)
+        return Response(response_payload)
 
 
 _STEP_ID_PATTERN = re.compile(r"definition\.stepsById\.([^.\s]+)")
@@ -2600,6 +2710,27 @@ class SharedGenerationRunView(SchemaVizViewMixin, APIView):
             )
 
         version = template.published_version
+        cache_ttl = get_generation_cache_ttl(is_sample=False)
+        cache_key = None
+        if cache_ttl > 0 and version is not None:
+            cache_key = build_generation_cache_key(
+                kind="share",
+                user=request.user,
+                template_id=template.pk,
+                version_id=version.pk,
+                updated_at=(
+                    template.updated_at.isoformat() if template.updated_at else ""
+                ),
+                record_pk=record_id,
+                mode="share",
+                locale=getattr(request, "schema_viz_locale", None),
+                serialize_nested=True,
+            )
+            if not should_bypass_generation_cache(request):
+                cached = get_cached_generation_payload(cache_key)
+                if isinstance(cached, dict):
+                    return Response(cached)
+
         try:
             generation_result = GenerationEngine(
                 root_model=version.root_model,
@@ -2624,18 +2755,19 @@ class SharedGenerationRunView(SchemaVizViewMixin, APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        return Response(
-            build_generation_run_response(
-                request,
-                mode="share",
-                generation_result=generation_result,
-                template=template,
-                version=version,
-                version_label="published",
-                root_model=version.root_model,
-                layout_settings=version.layout_settings,
-            )
+        response_payload = build_generation_run_response(
+            request,
+            mode="share",
+            generation_result=generation_result,
+            template=template,
+            version=version,
+            version_label="published",
+            root_model=version.root_model,
+            layout_settings=version.layout_settings,
         )
+        if cache_key is not None:
+            set_cached_generation_payload(cache_key, response_payload, cache_ttl)
+        return Response(response_payload)
 
 
 class NoQueryFormatOverrideNegotiation(DefaultContentNegotiation):

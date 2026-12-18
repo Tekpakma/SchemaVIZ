@@ -20,6 +20,7 @@ from django.db.models.fields.related import (
     OneToOneRel,
 )
 
+from ..conf import get_setting
 from ..record_scope import scope_queryset
 from ..serializers import DynamicModelSerializer
 from .generation_definition import (
@@ -62,6 +63,27 @@ class GenerationEngine:
         result = engine.execute(record_pk="42")
     """
 
+    _PREVIEW_KEEP_FIELDS = frozenset(
+        {
+            "id",
+            "pk",
+            "name",
+            "title",
+            "label",
+            "state",
+            "status",
+            "type",
+            "usage_type",
+            "ram",
+            "cpu",
+            "fqdn",
+            "ip",
+            "address_range",
+            "instance_number",
+            "short_name",
+        }
+    )
+
     def __init__(
         self,
         *,
@@ -69,11 +91,19 @@ class GenerationEngine:
         definition: dict,
         user=None,
         layout_settings: dict | None = None,
+        preview_only: bool = False,
     ):
         self.root_model = root_model
         self.definition = definition
         self.layout_settings = layout_settings or {}
         self.user = user
+        self.preview_only = bool(preview_only)
+        try:
+            self.max_node_field_bytes = max(
+                0, int(get_setting("MAX_NODE_FIELD_BYTES") or 0)
+            )
+        except (TypeError, ValueError):
+            self.max_node_field_bytes = 0
         self.root_step_id = str(definition["rootStepId"])
         self.steps_by_id = get_definition_steps_by_id(definition)
         self.auto_link_references = bool(
@@ -1008,6 +1038,7 @@ class GenerationEngine:
             if subtitle_fields:
                 subtitle = self._format_subtitle(fields_data, subtitle_fields)
                 fields_data["$subtitle"] = subtitle or ""
+            fields_data = self._trim_node_fields(fields_data, model_id)
             style_template_id = step.get(
                 "style_template_id", step.get("styleTemplateId")
             )
@@ -1228,6 +1259,56 @@ class GenerationEngine:
     # Relation-path discovery & prefetch (lexical-driven)
     # ------------------------------------------------------------------
 
+    def _referenced_top_level_fields_for_model(self, model_ref: str) -> set[str]:
+        """Top-level field names explicitly referenced on *model_ref* by the template."""
+        if self._referenced_paths_by_model is None:
+            self._referenced_paths_by_model = self._collect_referenced_paths()
+        paths = self._referenced_paths_by_model.get(model_ref, set())
+        return {p.split(".", 1)[0] for p in paths if p}
+
+    def _trim_node_fields(self, fields_data: dict, model_ref: str) -> dict:
+        """Keep referenced fields intact while stripping unreferenced bloat.
+
+        - In ``preview_only`` mode (home-page sample thumbnails), drops all
+          unreferenced fields except compact core identity/status scalars.
+        - In live mode, omits unreferenced large JSON/text blobs exceeding
+          ``SCHEMA_VIZ["MAX_NODE_FIELD_BYTES"]`` (default 4 KiB).
+        """
+        referenced = self._referenced_top_level_fields_for_model(model_ref)
+        max_bytes = self.max_node_field_bytes
+
+        if not self.preview_only and max_bytes <= 0:
+            return fields_data
+
+        trimmed: dict = {}
+        for key, value in fields_data.items():
+            if key.startswith("$") or key in referenced:
+                trimmed[key] = value
+                continue
+            if self.preview_only:
+                if key in self._PREVIEW_KEEP_FIELDS and not isinstance(
+                    value, (dict, list)
+                ):
+                    if isinstance(value, str) and len(value) > 256:
+                        continue
+                    trimmed[key] = value
+                continue
+            # Live mode: omit oversized unreferenced blobs (e.g. giant pillar_json)
+            if isinstance(value, str):
+                if len(value.encode("utf-8", errors="ignore")) > max_bytes:
+                    continue
+            elif isinstance(value, (dict, list)):
+                try:
+                    encoded_len = len(
+                        json.dumps(value, default=str).encode("utf-8")
+                    )
+                except Exception:
+                    continue
+                if encoded_len > max_bytes:
+                    continue
+            trimmed[key] = value
+        return trimmed
+
     def _relation_paths_for_model(self, model_ref: str) -> set[str]:
         """Paths containing a dot that are referenced for the given model."""
         if self._referenced_paths_by_model is None:
@@ -1342,7 +1423,9 @@ class GenerationEngine:
             for step in steps:
                 _attach(step, state)
 
-        # Also collect dotted relation paths referenced by subtitleFields and childAggregates.
+        # Also collect flat & dotted paths referenced by subtitleFields,
+        # matchGroup, jsonSource, and childAggregates so prefetch & field
+        # trimming never drop a field needed at runtime.
         for step in self.steps_by_id.values():
             if not isinstance(step, dict):
                 continue
@@ -1351,20 +1434,40 @@ class GenerationEngine:
                 subtitle_fields = get_step_subtitle_fields(step)
                 if subtitle_fields:
                     for spec in subtitle_fields:
-                        if isinstance(spec, str) and "." in spec:
-                            paths_by_model.setdefault(model_ref, set()).add(spec)
+                        if isinstance(spec, str) and spec.strip():
+                            paths_by_model.setdefault(model_ref, set()).add(spec.strip())
                         elif isinstance(spec, dict):
                             for key in ("field", "ofField"):
                                 fpath = spec.get(key)
-                                if isinstance(fpath, str) and "." in fpath:
-                                    paths_by_model.setdefault(model_ref, set()).add(fpath)
+                                if isinstance(fpath, str) and fpath.strip():
+                                    paths_by_model.setdefault(model_ref, set()).add(
+                                        fpath.strip()
+                                    )
+                match_group = get_step_match_group(step)
+                if match_group:
+                    target_step = self.steps_by_id.get(
+                        match_group.get("targetStepId", "")
+                    )
+                    target_field = match_group.get("targetField")
+                    if (
+                        isinstance(target_step, dict)
+                        and isinstance(target_field, str)
+                        and target_field.strip()
+                    ):
+                        t_ref = target_step.get("resolvedModelId") or target_step.get(
+                            "resolved_model_id"
+                        )
+                        if isinstance(t_ref, str) and t_ref:
+                            paths_by_model.setdefault(t_ref, set()).add(
+                                target_field.strip()
+                            )
 
             aggs = get_step_child_aggregates(step)
             if aggs:
                 for agg in aggs:
                     fpath = agg.get("field")
                     target_step_id = agg.get("stepId")
-                    if not isinstance(fpath, str) or "." not in fpath:
+                    if not isinstance(fpath, str) or not fpath.strip():
                         continue
                     target_steps = (
                         [self.steps_by_id.get(target_step_id)]
@@ -1378,7 +1481,7 @@ class GenerationEngine:
                             "resolved_model_id"
                         )
                         if isinstance(t_ref, str) and t_ref:
-                            paths_by_model.setdefault(t_ref, set()).add(fpath)
+                            paths_by_model.setdefault(t_ref, set()).add(fpath.strip())
 
         return paths_by_model
 

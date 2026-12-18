@@ -79,6 +79,16 @@ DEFAULTS: dict = {
     # Django's system check validates that every declared ``category`` belongs
     # to this collection. ``None`` allows any non-empty category string.
     "MODEL_CATEGORIES": None,
+    # Server-side cache TTL (seconds) for template-backed /generate and share
+    # runs via Django's default cache (e.g. Valkey/Redis). Set to 0 to disable.
+    "GENERATION_CACHE_TTL": 60,
+    # Server-side cache TTL (seconds) for home-page sample preview payloads.
+    # Set to 0 to disable.
+    "SAMPLE_PREVIEW_CACHE_TTL": 300,
+    # Maximum serialized byte length for unreferenced large fields (such as
+    # giant JSONField or TextField blobs) on generated nodes. Referenced fields
+    # are always kept intact. Set to 0 to disable omission.
+    "MAX_NODE_FIELD_BYTES": 4096,
 }
 
 
