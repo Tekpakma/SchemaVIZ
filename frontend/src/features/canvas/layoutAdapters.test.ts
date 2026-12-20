@@ -287,10 +287,7 @@ describe('layoutAdapters', () => {
     }
 
     const graph = createElkGraph(
-      createCanvasLayoutInputFromGraph(
-        { nodes, edges: [internalEdge] },
-        'LR',
-      ),
+      createCanvasLayoutInputFromGraph({ nodes, edges: [internalEdge] }, 'LR'),
     )
     const group = graph.children?.[0]
 
@@ -1063,7 +1060,19 @@ describe('layoutAdapters', () => {
         k2: makeGroup('k2', { strategy: 'auto' }, 'tenant'),
         h2: leaf('h2', 'k2'),
       },
-      nodeOrder: ['tenant', 'net', 'sub', 'a1', 's1', 'k1', 'h1', 'a2', 's2', 'k2', 'h2'],
+      nodeOrder: [
+        'tenant',
+        'net',
+        'sub',
+        'a1',
+        's1',
+        'k1',
+        'h1',
+        'a2',
+        's2',
+        'k2',
+        'h2',
+      ],
       childIdsByGroupId: {
         tenant: ['net', 'a1', 'k1', 'a2', 'k2'],
         net: ['sub'],
@@ -1073,15 +1082,27 @@ describe('layoutAdapters', () => {
         k2: ['h2'],
       },
       edgesById: {
-        e1: { id: 'e1', sourceNodeId: 's1', targetNodeId: 'h1', kind: 'default' as const },
-        e2: { id: 'e2', sourceNodeId: 's2', targetNodeId: 'h2', kind: 'default' as const },
+        e1: {
+          id: 'e1',
+          sourceNodeId: 's1',
+          targetNodeId: 'h1',
+          kind: 'default' as const,
+        },
+        e2: {
+          id: 'e2',
+          sourceNodeId: 's2',
+          targetNodeId: 'h2',
+          kind: 'default' as const,
+        },
       },
       edgeOrder: ['e1', 'e2'],
       flowDirection: 'LR' as const,
     })
 
     const disabledGraph = createElkGraph(buildInput({ packComponents: 'off' }))
-    const disabledTenant = disabledGraph.children?.find((c) => c.id === 'tenant')
+    const disabledTenant = disabledGraph.children?.find(
+      (c) => c.id === 'tenant',
+    )
     expect(
       disabledTenant?.children?.some((c) => c.id.startsWith('__elk_layout__:')),
     ).toBe(false)
@@ -1098,8 +1119,89 @@ describe('layoutAdapters', () => {
         c.id.startsWith('__elk_layout__:infra:'),
       ),
     ).toBe(false)
-    expect(
-      unseparatedTenant?.children?.some((c) => c.id === 'net'),
-    ).toBe(true)
+    expect(unseparatedTenant?.children?.some((c) => c.id === 'net')).toBe(true)
   })
+  it.each([false, true])(
+    'balances uneven groups with cross links = %s',
+    async (linked) => {
+      const { default: ELK } = await import('elkjs')
+      const nodes: CanvasNode[] = []
+      const group = (id: string, parentGroupId?: string) => {
+        nodes.push({
+          ...baseNode,
+          id,
+          parentGroupId,
+          kind: 'group',
+          shape: 'group',
+          width: 380,
+          height: 120,
+          x: 0,
+          y: 0,
+          contentHeight: 36,
+          styleOverrides: { groupSubtitle: 'Inventory summary'.repeat(5) },
+          groupLayout: {
+            strategy:
+              linked && ['tenant', 'g5', 'g6'].includes(id) ? 'nested' : 'auto',
+          },
+        })
+      }
+      group('tenant')
+      const counts = [5, 23, 28, 8, 24, 137, 3]
+      counts.forEach((count, i) => {
+        group('g' + i, 'tenant')
+        for (let j = 0; j < count; j++) {
+          nodes.push({
+            ...baseNode,
+            id: i + '-' + j,
+            parentGroupId: 'g' + i,
+            x: 0,
+            y: 0,
+            width: 168,
+            height: j % 3 === 0 ? 108 : 96,
+          })
+        }
+      })
+      const edges: CanvasEdge[] = linked
+        ? [
+            {
+              id: 'link',
+              sourceNodeId: '5-0',
+              targetNodeId: '6-0',
+              kind: 'default',
+            },
+          ]
+        : []
+      const input = createCanvasLayoutInputFromGraph({ nodes, edges })
+      const result = createGraphLayoutResult(
+        await new ELK().layout(createElkGraph(input)),
+      )
+      const frames = new Map(result.nodeFrames.map((f) => [f.id, f]))
+      const root = frames.get('tenant')!
+      expect(frames.size).toBe(nodes.length)
+      for (const node of nodes) {
+        if (!node.parentGroupId) continue
+        const parent = frames.get(node.parentGroupId)!
+        const child = frames.get(node.id)!
+        expect(child.x).toBeGreaterThanOrEqual(parent.x)
+        expect(child.y).toBeGreaterThanOrEqual(parent.y + 36)
+        expect(child.x + child.width).toBeLessThanOrEqual(
+          parent.x + parent.width,
+        )
+        expect(child.y + child.height).toBeLessThanOrEqual(
+          parent.y + parent.height,
+        )
+      }
+      const large = frames.get('g5')!
+      expect(large.width / large.height).toBeGreaterThan(0.65)
+      expect(result.edgeRoutes).toHaveLength(edges.length)
+      if (linked) {
+        const points = result.edgeRoutes[0]!.points
+        const source = frames.get('5-0')!
+        expect(points[0]!.x).toBeCloseTo(source.x + source.width)
+        expect(points.at(-1)!.x).toBeCloseTo(frames.get('6-0')!.x)
+      }
+      expect(root.width / root.height).toBeGreaterThan(0.65)
+      expect(root.width / root.height).toBeLessThan(2.5)
+    },
+  )
 })

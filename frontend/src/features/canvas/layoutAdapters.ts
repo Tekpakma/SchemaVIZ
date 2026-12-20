@@ -369,29 +369,6 @@ function getDirectChildIds(input: CanvasLayoutInput, parentId: NodeId) {
   return input.childIdsByGroupId[parentId] ?? []
 }
 
-function hasInternalEdges(
-  input: CanvasLayoutInput,
-  groupId: NodeId,
-  childIds: Array<NodeId>,
-): boolean {
-  if (childIds.length < 2) return false
-  const childIdSet = new Set(childIds)
-  for (const edgeId of input.edgeOrder) {
-    const edge = input.edgesById[edgeId]
-    if (!edge) continue
-    if (
-      childIdSet.has(edge.sourceNodeId) &&
-      childIdSet.has(edge.targetNodeId)
-    ) {
-      return true
-    }
-  }
-  // groupId unused for now (edges live at root); keep param so future
-  // sub-graph-aware traversal can scope without re-introducing the check.
-  void groupId
-  return false
-}
-
 type ElkBuildContext = {
   input: CanvasLayoutInput
   flowDirection: CanvasFlowDirection
@@ -399,6 +376,7 @@ type ElkBuildContext = {
   directional: boolean
   validEdges: Array<CanvasEdge>
   parentNodeIdByNodeId: Map<NodeId, NodeId>
+  siblingEdgeGroups: ReadonlySet<NodeId>
   directEdgeEndpointIds: ReadonlySet<NodeId>
   edgeSubtreeNodeIds: ReadonlySet<NodeId>
   consumedEdgeIds: Set<string>
@@ -579,7 +557,7 @@ function createElkNode(
   if (node.kind === 'group') {
     const { layoutOptions: groupOptions, strategy } = resolveGroupLayoutOptions(
       node,
-      hasInternalEdges(input, node.id, childIds),
+      ctx.siblingEdgeGroups.has(node.id),
       elkDirection,
     )
     isNestedGroup = strategy === 'nested'
@@ -640,6 +618,20 @@ function createElkNode(
         consumedEdgeIds.add(edge.id)
       }
 
+      const countSubtreeNodes = (ids: Array<NodeId>): number => {
+        let total = 0
+        const stack = [...ids]
+        while (stack.length > 0) {
+          const id = stack.pop()
+          if (!id) continue
+          total += 1
+          for (const kid of getDirectChildIds(input, id)) {
+            stack.push(kid)
+          }
+        }
+        return total
+      }
+
       const horizontal = isHorizontalCanvasFlowDirection(flowDirection)
       const packedChildren: Array<ElkNode> = []
       const unseparatedEdgeFreeNodes: Array<ElkNode> = []
@@ -683,22 +675,22 @@ function createElkNode(
           }
 
           if (infraEntries.length > 0) {
+            // Reserve a narrow strip only for a minority of the content.
+            // When independent subtrees dominate, give them a full grid.
+            const independentCount = countSubtreeNodes(
+              partition.edgeFreeChildIds,
+            )
+            const share = independentCount / countSubtreeNodes(childIds)
+            const stripRatio = largeZones.length > 0 ? 0.25 : 0.55
+            const target = horizontal
+              ? Math.max(stripRatio, policy.aspectRatio * share)
+              : Math.min(1 / stripRatio, policy.aspectRatio / share)
             packedChildren.push({
               id: `${VIRTUAL_ELK_NODE_PREFIX}infra:${node.id}`,
               layoutOptions: {
                 'elk.algorithm': 'rectpacking',
                 'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
-                // Stack large zones and compact standalone items cleanly in one
-                // aligned column (LR) or row (TB) so small items never float
-                // beside a tall zone leaving empty vertical void underneath.
-                'elk.aspectRatio':
-                  largeZones.length > 0
-                    ? horizontal
-                      ? '0.25'
-                      : '4.0'
-                    : horizontal
-                      ? '0.55'
-                      : '2.4',
+                'elk.aspectRatio': String(target),
                 'elk.padding': '[top=0,left=0,bottom=0,right=0]',
                 'elk.spacing.nodeNode': String(policy.gapX),
               },
@@ -708,29 +700,20 @@ function createElkNode(
         }
       }
 
-      const countSubtreeNodes = (ids: Array<NodeId>): number => {
-        let total = 0
-        const stack = [...ids]
-        while (stack.length > 0) {
-          const id = stack.pop()
-          if (!id) continue
-          total += 1
-          for (const kid of getDirectChildIds(input, id)) {
-            stack.push(kid)
-          }
-        }
-        return total
-      }
-
       const orderedComponents =
         policy.sortComponents === 'size'
-          ? [...partition.edgeBearingComponents].sort(
-              (a, b) =>
-                countSubtreeNodes(b.childIds) - countSubtreeNodes(a.childIds) ||
-                b.edges.length - a.edges.length,
-            )
+          ? partition.edgeBearingComponents
+              .map((component) => ({
+                component,
+                size: countSubtreeNodes(component.childIds),
+              }))
+              .sort(
+                (a, b) =>
+                  b.size - a.size ||
+                  b.component.edges.length - a.component.edges.length,
+              )
+              .map((entry) => entry.component)
           : partition.edgeBearingComponents
-
       const componentNodes: Array<ElkNode> = orderedComponents.map(
         (component, idx) => ({
           id: `${VIRTUAL_ELK_NODE_PREFIX}component:${node.id}:${idx}`,
@@ -747,9 +730,7 @@ function createElkNode(
           },
           children: component.childIds.flatMap((childId) => {
             const childNode = input.nodesById[childId]
-            return childNode
-              ? [createElkNode(ctx, childNode, false, true)]
-              : []
+            return childNode ? [createElkNode(ctx, childNode, false, true)] : []
           }),
           edges: component.edges.map((edge) =>
             createElkEdge(edge, flowDirection, input.layoutOptions),
@@ -794,7 +775,7 @@ function createElkNode(
     }
   }
 
-  const children = R.pipe(
+  let children = R.pipe(
     childIds,
     R.flatMap((childId) => {
       const childNode = input.nodesById[childId]
@@ -803,15 +784,44 @@ function createElkNode(
       }
 
       return [
-        createElkNode(
-          ctx,
-          childNode,
-          isNestedGroup,
-          insideComponentLayered,
-        ),
+        createElkNode(ctx, childNode, isNestedGroup, insideComponentLayered),
       ]
     }),
   )
+
+  // A single cross-group link can force hundreds of unrelated siblings into
+  // one layered rank. Pack independent subtrees as one obstacle, leaving every
+  // endpoint in the layered pass so ELK can still route through group walls.
+  if (
+    node.kind === 'group' &&
+    directional &&
+    (isNestedGroup || layoutOptions['elk.algorithm'] === 'layered') &&
+    node.groupLayout?.packComponents !== 'off'
+  ) {
+    const independent = children.filter(
+      (child) => !edgeSubtreeNodeIds.has(child.id),
+    )
+    const policy = resolveGroupLayoutPolicy(node.groupLayout)
+    if (independent.length >= Math.max(3, policy.largeZoneChildThreshold)) {
+      const connected = children.filter((child) =>
+        edgeSubtreeNodeIds.has(child.id),
+      )
+      children = [
+        {
+          id: `${VIRTUAL_ELK_NODE_PREFIX}independent:${node.id}`,
+          layoutOptions: {
+            'elk.algorithm': 'rectpacking',
+            'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
+            'elk.aspectRatio': String(policy.aspectRatio),
+            'elk.padding': '[top=0,left=0,bottom=0,right=0]',
+            'elk.spacing.nodeNode': String(policy.gapX),
+          },
+          children: independent,
+        },
+        ...connected,
+      ]
+    }
+  }
 
   // Fallback for nested compound containers that have edges crossing outside
   // their boundary (so they stay in the root INCLUDE_CHILDREN pass): hint
@@ -837,7 +847,9 @@ function createElkNode(
     y: node.y,
     ...(width !== undefined ? { width } : {}),
     ...(height !== undefined ? { height } : {}),
-    ...(isCompoundWithoutDirectEdges ? {} : { ports: createElkPortsForNode(node) }),
+    ...(isCompoundWithoutDirectEdges
+      ? {}
+      : { ports: createElkPortsForNode(node) }),
     layoutOptions,
     ...(children.length > 0 ? { children } : {}),
   }
@@ -954,14 +966,18 @@ export function createElkGraph(input: CanvasLayoutInput): ElkNode {
       return [edge]
     }),
   )
+  const siblingEdgeGroups = new Set<NodeId>()
   const directEdgeEndpointIds = new Set<NodeId>()
   const edgeSubtreeNodeIds = new Set<NodeId>()
   for (const edge of validEdges) {
+    const parent = parentNodeIdByNodeId.get(edge.sourceNodeId)
+    if (parent && parent === parentNodeIdByNodeId.get(edge.targetNodeId))
+      siblingEdgeGroups.add(parent)
     directEdgeEndpointIds.add(edge.sourceNodeId)
     directEdgeEndpointIds.add(edge.targetNodeId)
     for (const startId of [edge.sourceNodeId, edge.targetNodeId]) {
       let current: NodeId | undefined = startId
-      while (current) {
+      while (current && !edgeSubtreeNodeIds.has(current)) {
         edgeSubtreeNodeIds.add(current)
         current = parentNodeIdByNodeId.get(current)
       }
@@ -977,6 +993,7 @@ export function createElkGraph(input: CanvasLayoutInput): ElkNode {
     parentNodeIdByNodeId,
     directEdgeEndpointIds,
     edgeSubtreeNodeIds,
+    siblingEdgeGroups,
     consumedEdgeIds: new Set<string>(),
   }
 

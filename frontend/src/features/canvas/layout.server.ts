@@ -4,6 +4,7 @@ import type { ELK } from 'elkjs/lib/elk-api'
 import * as R from 'remeda'
 
 import { createElkGraph, createGraphLayoutResult } from './layoutAdapters'
+import { balanceLayout } from './layoutQuality'
 import type { CanvasLayoutInput } from './layout.schemas'
 import type { StartAuthContext } from '@/serverAuth/startAuth'
 
@@ -40,7 +41,7 @@ export async function runElkLayout(input: CanvasLayoutInput) {
   const graph = createElkGraph(input)
   try {
     const laidOutGraph = await elkInstance.layout(graph)
-    return createGraphLayoutResult(laidOutGraph)
+    return createGraphLayoutResult(balanceLayout(laidOutGraph, input))
   } catch (error) {
     // Fallback for complex multi-level compound graphs where ELK's port-based
     // crossing minimizer throws an internal NPE: retry with free node-to-node
@@ -52,7 +53,7 @@ export async function runElkLayout(input: CanvasLayoutInput) {
     const fallbackGraph = createElkGraph(input)
     stripAllPortsFromElkGraph(fallbackGraph)
     const laidOutGraph = await elkInstance.layout(fallbackGraph)
-    return createGraphLayoutResult(laidOutGraph)
+    return createGraphLayoutResult(balanceLayout(laidOutGraph, input))
   }
 }
 
